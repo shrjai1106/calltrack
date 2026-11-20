@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PUMO CallTrack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+/* VOICE: a sales-floor scoreboard — calm, exact, readable from across the room
+   IDEA: the shift board a team lead pins up: who's on pace, who needs a nudge
+   PICTURE: the live leaderboard with target bars, beside an hour-by-hour call histogram
+   COLOUR and TYPE: PUMO navy field + vivid gold; Plus Jakarta Sans, tabular numbers
+   LAYOUT: navy header band with KPIs and report button, then tabbed boards */
+:root{color-scheme:light dark;
+--bg:light-dark(#F4F6FA,#0A1424);--card:light-dark(#FFFFFF,#111F36);--ink:light-dark(#0B1F3A,#E8EEF7);
+--muted:light-dark(#5B6B82,#97A6BD);--line:light-dark(#E2E7EF,#22344F);--navy:#0B1F3A;--navy2:#16305A;
+--gold:#FFBF00;--gold-ink:light-dark(#7A5800,#FFBF00);--good:light-dark(#0F8A4B,#3DDC84);--bad:light-dark(#C62828,#FF7B72);--track:light-dark(#E8EDF4,#1C2D47);--rep:light-dark(#16305A,#3B5A8C)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--navy);color:#fff;padding-bottom:0}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
+.brand{font-weight:800;color:var(--gold);font-size:14px;letter-spacing:.02em}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:6px 0 4px;text-wrap:balance;font-weight:800}
+.sub{color:#B9C6DA;font-size:15px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.seg{display:flex;flex-wrap:wrap;background:var(--navy2);border-radius:12px;padding:4px;gap:2px}
+.seg button{background:none;border:0;color:#C9D3E3;padding:8px 12px;border-radius:9px;cursor:pointer;min-height:40px;font-weight:600;font-size:14px}
+.seg button.on{background:var(--gold);color:var(--navy)}
+select,input{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;font-size:16px}
+header select{background:var(--navy2);color:#fff;border-color:#2A4470;max-width:220px}
+.btn{background:var(--gold);color:var(--navy);border:0;border-radius:10px;padding:10px 16px;min-height:44px;font-weight:700;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn.ghost{background:transparent;color:inherit;border:1px solid currentColor}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn:focus-visible,.seg button:focus-visible,select:focus-visible,input:focus-visible,tr:focus-visible,.tabs button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:22px}
+.kpi{background:var(--navy2);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font-size:clamp(24px,2.5vw,34px);line-height:1.1;font-weight:800;white-space:nowrap}
+.kpi span{color:#B9C6DA;font-size:13px}
+.kpi.gold b{color:var(--gold)}
+.kpi small{display:block;color:#8FA2C0;font-size:13px;margin-top:2px}
+.tabs{display:flex;gap:2px;margin-top:18px;flex-wrap:wrap}
+.tabs button{background:none;border:0;color:#C9D3E3;padding:10px 12px;min-height:46px;border-bottom:3px solid transparent;cursor:pointer;font-weight:700}
+.tabs button.on{color:#fff;border-color:var(--gold)}
+.tabs .count{background:var(--gold);color:var(--navy);border-radius:10px;font-size:12px;padding:1px 7px;margin-left:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.card+.card,.grid2+.card,.card+.grid2,.grid2+.grid2{margin-top:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.grid2.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:900px){.grid2,.grid2.even{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:20px;margin:0 0 4px;line-height:1.2}
+.hint{color:var(--muted);font-size:14px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:13px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--track)}
+.who b{display:block;font-weight:700;white-space:nowrap}.who small{color:var(--muted);font-size:13px}
+.bar{height:8px;background:var(--track);border-radius:4px;overflow:hidden;min-width:70px}
+.bar i{display:block;height:100%;background:var(--gold);border-radius:4px}
+.bar.low i{background:var(--bad)}
+.pace{font-size:13px;color:var(--muted);white-space:nowrap}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--track);white-space:nowrap}
+.chip.new{background:var(--gold);color:var(--navy)}.chip.bad{background:var(--bad);color:#fff}.chip.ok{background:var(--good);color:#fff}
+.up{color:var(--good);font-weight:700;white-space:nowrap}.down{color:var(--bad);font-weight:700;white-space:nowrap}.flat{color:var(--muted);white-space:nowrap}
+.alerts{list-style:none;margin:0;padding:0;columns:2 380px;column-gap:32px}
+.alerts li{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px;break-inside:avoid}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:7px;background:var(--bad)}.dot.w{background:var(--gold)}
+.hours{display:flex;align-items:stretch;gap:6px;height:220px;padding-top:6px}
+.hours .col{flex:1;display:flex;flex-direction:column;height:100%}
+.hours .col .st{flex:1;display:flex;flex-direction:column;justify-content:flex-end;position:relative}
+.hours .col i{display:block;border-radius:4px 4px 0 0}
+.hours .col i.r{background:var(--rep);border-radius:0}.hours .col i.nw{background:var(--gold)}
+.hours .col u{position:absolute;left:-3px;right:-3px;border-top:2px dashed var(--bad)}
+.hours .col em{font-style:normal;font-size:12px;color:var(--muted);text-align:center;margin-top:4px}
+.hours .col b{font-size:12px;text-align:center;font-weight:600;min-height:18px}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.outc .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.outc .row span:last-child{text-align:right}
+.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media(max-width:900px){.badges{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.badges{grid-template-columns:minmax(0,1fr)}}
+.badge{background:var(--navy);color:#fff;border-radius:14px;padding:14px 16px;border-top:4px solid var(--gold)}
+.badge span{color:var(--gold);font-size:13px;font-weight:700}
+.badge b{display:block;font-size:19px;line-height:1.25;margin:4px 0 2px}
+.badge small{color:#B9C6DA;font-size:13px}
+.banner{background:var(--gold);color:var(--navy);padding:10px max(4vw,16px);font-size:14px;font-weight:600;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:8px 12px;min-height:40px;font-weight:700;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(5,12,25,.6);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:10;overflow:auto}
+.modal.open{display:flex}
+.modal .card{width:min(760px,100%);position:relative}
+.close{position:absolute;right:10px;top:8px;background:none;border:0;font-size:28px;color:var(--muted);cursor:pointer;width:44px;height:44px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
+.form label{font-size:13px;color:var(--muted);display:grid;gap:4px}
+.code{background:var(--track);border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,monospace;overflow-wrap:anywhere;margin:10px 0;white-space:pre-wrap}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.center{min-height:70vh;display:grid;place-items:center;padding:20px}
+.center .card{width:min(440px,100%)}
+.err{color:var(--bad);font-size:14px;min-height:1.2em}
+.ok{color:var(--good);font-size:14px}
+.scroll{overflow-x:auto}
+.foot{color:var(--muted);font-size:13px;text-align:center;padding:24px}
+.empty{color:var(--muted);padding:12px 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}.hours{gap:2px}.hours .col b{display:none}.ctrl{justify-content:flex-start}}
+@media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s ease}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="card"><button class="close" aria-label="Close" data-act="close">×</button><div id="modalBody"></div></div></div>
+
+<script>
+{
+/* ======================================================================
+   CONFIG — paste your Supabase details here before hosting
+   (Supabase → Project Settings → API). Leave blank to run in demo mode.
+   ====================================================================== */
+const CONFIG = { SUPABASE_URL: '', SUPABASE_ANON_KEY: '' };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}} };
+
+const S = {
+  mode: null, sb: null,
+  org: {}, staff: [], calls: [], campaigns: [], followups: [], leads: {}, leadRows: [],
+  range: store.get('ct_range') || 'today', team: 'all', campaign: 'all', tab: 'board',
+  loadedAt: null, loading: false, error: null,
+};
+
+/* ---------------- time helpers (org timezone; Malaysia has no DST) ---------------- */
+let TZ = 'Asia/Kuala_Lumpur';
+const offMin = () => { const d = new Date(); return Math.round((new Date(d.toLocaleString('en-US',{timeZone:TZ})) - new Date(d.toLocaleString('en-US',{timeZone:'UTC'})))/60000); };
+let OFF = offMin();
+const D = 86400000;
+const local = ms => new Date(ms + OFF*60000);             // read with getUTC*
+const dayKey = ms => local(ms).toISOString().slice(0,10);
+const hourOf = ms => local(ms).getUTCHours();
+const isoDow = ms => { const d = local(ms).getUTCDay(); return d === 0 ? 7 : d; };
+const startOfLocalDay = ms => { const l = local(ms); l.setUTCHours(0,0,0,0); return l.getTime() - OFF*60000; };
+const weekStart = ms => startOfLocalDay(ms) - (isoDow(ms)-1)*D;
+const hm = s => { const [h,m] = String(s||'0:0').split(':').map(Number); return h*60 + (m||0); };
+const fmtTime = ms => local(ms).toISOString().slice(11,16);
+const fmtDay = ms => local(ms).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});
+const fmtDate = ms => local(ms).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60); return h ? `${h}h ${m}m` : m ? `${m}m ${s%60}s` : `${s}s`; };
+const fmtMin = m => m == null ? '—' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m/60)}h ${Math.round(m%60)}m`;
+const pct = (a,b) => b ? Math.round(a*100/b) : 0;
+const median = a => { if (!a.length) return null; const s = [...a].sort((x,y) => x-y), i = s.length >> 1; return s.length % 2 ? s[i] : (s[i-1]+s[i])/2; };
+const T = c => c._t ?? (c._t = Date.parse(c.started_at));
+
+const RANGES = [['today','Today'],['yesterday','Yesterday'],['week','This week'],['month','This month'],['30d','30 days']];
+function rangeBounds(r = S.range){
+  const now = Date.now(), today = startOfLocalDay(now);
+  switch (r) {
+    case 'yesterday': return [today - D, today];
+    case 'week': return [weekStart(now), now];
+    case 'month': { const l = local(now); l.setUTCDate(1); l.setUTCHours(0,0,0,0); return [l.getTime() - OFF*60000, now]; }
+    case '30d': return [today - 29*D, now];
+    default: return [today, now];
+  }
+}
+const rangeLabel = () => RANGES.find(r => r[0] === S.range)[1];
+function periodText(){
+  const [f,t] = rangeBounds();
+  if (S.range === 'today' || S.range === 'yesterday') return fmtDate(f);
+  return `${fmtDay(f)} – ${fmtDay(t - 1)}`;
+}
+function workDaysIn(from, to){
+  const days = S.org.work_days || [1,2,3,4,5,6]; let n = 0;
+  for (let t = startOfLocalDay(from); t < to; t += D) if (days.includes(isoDow(t))) n++;
+  return n;
+}
+function dayFraction(){
+  const now = Date.now(), m = hourOf(now)*60 + local(now).getUTCMinutes();
+  const a = hm(S.org.work_start), b = hm(S.org.work_end);
+  if (!(S.org.work_days||[]).includes(isoDow(now))) return 1;
+  return Math.min(1, Math.max(0, (m - a) / (b - a)));
+}
+const leadOf = h => S.leads[h];
+const contactHtml = h => { const l = leadOf(h); return l ? `<b>${esc(l.name || 'Lead')}</b>${l.phone_last4 ? ` <span class="pace">··${esc(l.phone_last4)}</span>` : ''}${l.courses ? `<br><small class="pace">${esc(l.courses)}</small>` : ''}` : `<span class="chip">#${h.slice(0,5)}</span>`; };
+const contactText = h => { const l = leadOf(h); return l ? `${l.name || 'Lead'}${l.phone_last4 ? ' ··' + l.phone_last4 : ''}` : '#' + h.slice(0,5); };
+const bdName = code => { const s = S.staff.find(x => (x.bd_code || '').toUpperCase() === String(code || '').toUpperCase()); return s ? s.name : (code || 'Unassigned'); };
+const campName = id => id == null ? 'No campaign' : (S.campaigns.find(c => String(c.id) === String(id))?.name || 'Campaign ' + id);
+
+/* ---------------- DEMO DATA ---------------- */
+function demoData(){
+  let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+  const names = [['Taash Jaiganesh','Sales'],['Roshini M.','Sales'],['Shahana A.','Sales'],['Kevin Raj','Partnerships'],['Gokul S.','Partnerships'],['Aisyah Rahman','Admissions'],['Daniel Wong','Admissions'],['Priya Nair','Sales']];
+  const org = {org_name:'PUMO Technovation', timezone:'Asia/Kuala_Lumpur', work_start:'08:00', work_end:'19:00', work_days:[1,2,3,4,5,6], callback_hours:2, short_call_sec:10, idle_alert_min:60, follow_up_days:2, dashboard_url:''};
+  const campaigns = [{id:1,name:'HRD Corp corporate training',active:true},{id:2,name:'School & university outreach',active:true},{id:3,name:'Course admissions',active:true},{id:4,name:'General follow-up',active:true}];
+  const campByTeam = {Sales:[1,1,1,4], Partnerships:[2,2,1], Admissions:[3,3,3,4]};
+  const interest = {1:0.34, 2:0.22, 3:0.42, 4:0.18};
+  const staff = names.map(([name,team],i) => ({id:'s'+i, name, team, staff_code:name.split(' ')[0].toUpperCase()+(10+i), device_key:'demo'+i,
+    daily_call_target:[40,40,35,30,30,45,45,40][i], daily_new_target:[15,15,12,8,8,20,20,15][i], daily_talk_target_min:60, active:true,
+    last_sync_at: new Date(Date.now() - (i===4 ? 3.2*3600e3 : rnd()*14*60e3)).toISOString(), app_version:'2.0.0'}));
+  const skill = [1.15,1.0,0.85,0.7,0.55,1.25,0.95,0.4];
+  const trend = [0.03,0.0,0.02,-0.01,0.0,0.02,0.05,-0.04];    // week-on-week drift per person
+  const pool = Array.from({length:14000}, (_,i) => ((i+1)*2654435761>>>0).toString(16).padStart(8,'0') + ((i+7)*40503>>>0).toString(16).padStart(8,'0') + 'a1b2c3d4e5f60718');
+  let poolUsed = 400; const calls = []; const now = Date.now();
+  const ws = hm(org.work_start), we = hm(org.work_end);
+  for (let d = 40; d >= 0; d--) {
+    const day = startOfLocalDay(now) - d*D;
+    if (!org.work_days.includes(isoDow(day))) continue;
+    staff.forEach((s,si) => {
+      const camps = campByTeam[s.team];
+      const n = Math.round(s.daily_call_target * skill[si] * (1 - trend[si]*d/7) * (0.78 + rnd()*0.44));
+      for (let k = 0; k < n; k++) {
+        const h = 8 + Math.floor(Math.pow(rnd(), 0.9) * 11);
+        if (si === 7 && h >= 14 && h < 17) continue;
+        const t = day + (h*60 + Math.floor(rnd()*60))*60000;
+        if (t > now) continue;
+        const r = rnd(); let dir = 'outgoing';
+        if (r > 0.87) dir = 'incoming'; else if (r > 0.82) dir = 'missed';
+        const fresh = dir === 'outgoing' && rnd() < 0.38;
+        const hash = fresh ? pool[poolUsed++ % pool.length] : pool[Math.floor(rnd()*poolUsed) % pool.length];
+        const answered = dir === 'missed' ? false : rnd() > 0.27;
+        const dur = answered ? Math.round(25 + Math.pow(rnd(),2)*620) : (dir === 'outgoing' ? Math.round(rnd()*8) : 0);
+        const campaign_id = camps[Math.floor(rnd()*camps.length)];
+        let outcome = null;
+        if (answered && dur > 40 && rnd() < 0.72) { const o = rnd(); outcome = o < interest[campaign_id] ? 'interested' : o < interest[campaign_id] + 0.33 ? 'follow_up' : 'not_interested'; }
+        calls.push({staff_id:s.id, number_hash:hash, direction:dir, started_at:new Date(t).toISOString(), duration_sec:dur, saved_contact:!fresh && rnd()<0.6, outcome, campaign_id});
+        // most missed calls get returned, some slowly
+        if (dir === 'missed' && rnd() < (si === 7 ? 0.45 : 0.82)) {
+          const back = t + Math.round(4 + Math.pow(rnd(), 2.2) * (si === 6 ? 260 : 150)) * 60000;
+          const bm = hourOf(back)*60;
+          if (back < now && bm >= ws && bm < we) calls.push({staff_id:s.id, number_hash:hash, direction:'outgoing', started_at:new Date(back).toISOString(), duration_sec:Math.round(30+rnd()*300), saved_contact:true, outcome:null, campaign_id});
+        }
+        // most follow-ups get called back after a couple of days
+        if (outcome === 'follow_up' && rnd() < (si === 3 || si === 7 ? 0.8 : 0.96)) {
+          const back = t + (1 + Math.floor(rnd()*3))*D + Math.round(rnd()*60)*60000;
+          if (back < now && org.work_days.includes(isoDow(back))) calls.push({staff_id:s.id, number_hash:hash, direction:'outgoing', started_at:new Date(back).toISOString(), duration_sec:Math.round(40+rnd()*400), saved_contact:true, outcome: rnd()<0.5?'interested':null, campaign_id});
+        }
+      }
+    });
+  }
+  const enriched = enrich(calls, staff, campaigns);
+  // demo leads: a Meta-style lead list, part of it already called
+  const first = ['Akmal','Nur Hafizah','Kimkoon','Farah Afiqah','Mahaa','Nieshanth','Uzair','Hema','Previn','Khairul','Juvita','Glenn','Nancy','Selva','Uswah','Aleef','Kamil','Ashtech','Farhan','Alif','Nabil','Chia Yee','Kelvin','Maizatul','Rafique','Fadly','Asyraf','Kukaneswaran','Sajan','Yogampikha'];
+  const last = ['Ismail','Ali','Liew','Rahman','Lakshimi','Kumar','Amrin','Segaran','Raja','Izham','John','Tan','Lim','Sivakumar','Hanafi'];
+  const courses = ['Data Analyst','SAP','Cyber Security','IT','Digital Marketing','Embedded','Automation','Video Editing','Graphical Design','Ui Ux','Automotive design'];
+  const cities = ['Kuala Lumpur','Petaling Jaya','Shah Alam','Cheras','Klang','Bangi','Puchong','Subang Jaya','Johor Bahru','Ipoh'];
+  staff[0].bd_code = 'TSH'; staff[1].bd_code = 'YM';
+  const leadHashes = [...new Set(enriched.filter(c => c.direction === 'outgoing').slice(-500).map(c => c.number_hash))].slice(0, 220).concat(pool.slice(poolUsed + 10, poolUsed + 160));
+  const leads = {};
+  leadHashes.forEach((h, i) => { leads[h] = { number_hash: h, name: `${first[i % first.length]} ${last[(i*7) % last.length]}`, courses: courses[(i*5) % courses.length], city: cities[(i*3) % cities.length],
+    assigned_bd: i % 3 === 0 ? 'TSH' : i % 3 === 1 ? 'YM' : '', lead_created_at: new Date(now - ((i*37) % 45) * D - (i % 9) * 3600e3).toISOString(), phone_last4: String(1000 + (i*7919) % 9000) }; });
+  return {org, staff, campaigns, calls: enriched, followups: openFollowups(enriched, org), leads, leadRows: leadStatusFromCalls(leads, enriched, org)};
+}
+/* demo only — the live database computes these */
+function enrich(calls, staff, campaigns){
+  const byId = Object.fromEntries(staff.map(s => [s.id, s]));
+  calls.sort((a,b) => a.started_at < b.started_at ? -1 : 1);
+  const seenT = new Set(), seenS = new Set();
+  return calls.map(c => {
+    const kS = c.staff_id + c.number_hash;
+    const o = {...c, staff_name: byId[c.staff_id]?.name, team: byId[c.staff_id]?.team, campaign_name: campaigns.find(k => k.id === c.campaign_id)?.name,
+      is_new_team: !seenT.has(c.number_hash), is_new_staff: !seenS.has(kS)};
+    seenT.add(c.number_hash); seenS.add(kS); return o;
+  });
+}
+function leadStatusFromCalls(leads, calls, org){
+  const by = {};
+  calls.forEach(c => { if (leads[c.number_hash]) (by[c.number_hash] ||= []).push(c); });
+  return Object.values(leads).map(l => {
+    const cs = by[l.number_hash] || [], last = cs[cs.length - 1], tagged = cs.filter(c => c.outcome);
+    return {...l, calls: cs.filter(c => c.direction === 'outgoing').length, answered: cs.filter(c => (c.direction==='outgoing'||c.direction==='incoming') && c.duration_sec >= org.short_call_sec).length,
+      inbound: cs.filter(c => c.direction === 'incoming' || c.direction === 'missed').length, talk_sec: cs.reduce((a,c) => a + c.duration_sec, 0),
+      first_at: cs[0]?.started_at || null, last_at: last?.started_at || null, last_by: last?.staff_name || null, last_outcome: tagged[tagged.length-1]?.outcome || null};
+  });
+}
+function openFollowups(calls, org){
+  const byHash = {};
+  calls.forEach(c => (byHash[c.number_hash] ||= []).push(c));
+  const cutoff = Date.now() - 60*D;
+  return calls.filter(c => c.outcome === 'follow_up' && T(c) > cutoff && !(byHash[c.number_hash].some(x => T(x) > T(c) && (x.direction === 'outgoing' || (x.direction === 'incoming' && x.duration_sec >= org.short_call_sec)))))
+    .map(c => ({staff_id:c.staff_id, staff_name:c.staff_name, team:c.team, number_hash:c.number_hash, started_at:c.started_at, campaign_id:c.campaign_id, due_at:new Date(T(c) + org.follow_up_days*D).toISOString()}));
+}
+
+/* ---------------- LIVE DATA ---------------- */
+function liveCfg(){ return { url: CONFIG.SUPABASE_URL || store.get('ct_url') || '', key: CONFIG.SUPABASE_ANON_KEY || store.get('ct_key') || '' }; }
+async function loadLive(){
+  const sb = S.sb;
+  const [org, staff, camps, fu] = await Promise.all([
+    sb.from('org_settings').select('*').eq('id',1).single(),
+    sb.from('staff').select('*').order('name'),
+    sb.from('campaigns').select('*').order('name'),
+    sb.from('followups_open').select('*').order('due_at'),
+  ]);
+  for (const r of [org, staff, camps, fu]) if (r.error) throw r.error;
+  S.org = org.data; S.staff = staff.data; S.campaigns = camps.data; S.followups = fu.data;
+  const lr = [];
+  for (let i = 0; ; i += 1000) {
+    const r = await sb.from('lead_status').select('*').range(i, i + 999);
+    if (r.error) { if (/lead_status/.test(r.error.message)) break; throw r.error; }   // leads not set up yet
+    lr.push(...r.data); if (r.data.length < 1000) break;
+  }
+  S.leadRows = lr; S.leads = Object.fromEntries(lr.map(l => [l.number_hash, l]));
+  TZ = S.org.timezone || TZ; OFF = offMin();
+  const from = Math.min(rangeBounds()[0], weekStart(Date.now()) - 7*D);   // scorecard needs last week too
+  const rows = []; const page = 1000;
+  for (let i = 0; ; i += page) {
+    const r = await sb.from('calls_enriched').select('*').gte('started_at', new Date(from).toISOString())
+      .order('started_at', {ascending:true}).range(i, i+page-1);
+    if (r.error) throw r.error;
+    rows.push(...r.data);
+    if (r.data.length < page || rows.length > 80000) break;
+  }
+  S.calls = rows;
+}
+async function refresh(){
+  if (S.loading) return; S.loading = true;
+  try {
+    if (S.mode === 'demo') { if (!S.calls.length) Object.assign(S, demoData()); }
+    else await loadLive();
+    S.loadedAt = Date.now(); S.error = null;
+  } catch (e) { S.error = e.message || String(e); }
+  S.loading = false; render();
+}
+
+/* ---------------- METRICS ---------------- */
+function stats(from, to, frac = 1){
+  const short = S.org.short_call_sec ?? 10, cbMs = (S.org.callback_hours ?? 2)*3600e3;
+  const staff = S.staff.filter(s => s.active && (S.team === 'all' || s.team === S.team));
+  const ids = new Set(staff.map(s => s.id));
+  const campOk = c => S.campaign === 'all' || String(c.campaign_id ?? 'none') === S.campaign;
+  const inR = S.calls.filter(c => { const t = T(c); return t >= from && t < to && ids.has(c.staff_id) && campOk(c); });
+  const days = Math.max(1, workDaysIn(from, to));
+  const isToday = to - from <= D && from === startOfLocalDay(Date.now());
+
+  const byHash = {};
+  for (const c of S.calls) (byHash[c.number_hash] ||= []).push(c);
+  const missed = inR.filter(c => c.direction === 'missed').map(c => {
+    const t = T(c);
+    const back = (byHash[c.number_hash]||[]).find(x => T(x) > t && (x.direction === 'outgoing' || (x.direction === 'incoming' && x.duration_sec >= short)));
+    const bt = back ? T(back) : null;
+    const status = bt && bt - t <= cbMs ? 'ok' : bt ? 'late' : (Date.now() - t > cbMs ? 'open' : 'waiting');
+    return {...c, t, bt, wait: bt ? (bt - t)/60000 : null, status};
+  });
+
+  const per = staff.map(s => {
+    const mine = inR.filter(c => c.staff_id === s.id);
+    const out = mine.filter(c => c.direction === 'outgoing');
+    const conn = mine.filter(c => (c.direction === 'outgoing' || c.direction === 'incoming') && c.duration_sec >= short);
+    const outConn = out.filter(c => c.duration_sec >= short);
+    const talk = mine.reduce((a,c) => a + (c.duration_sec||0), 0);
+    const newN = out.filter(c => c.is_new_team).length;
+    const tgt = s.daily_call_target * days, tgtNew = s.daily_new_target * days;
+    const expected = Math.max(1, Math.round(tgt * frac));
+    const oc = {interested:0, follow_up:0, not_interested:0};
+    conn.forEach(c => { if (c.outcome) oc[c.outcome]++; });
+    const mm = missed.filter(m => m.staff_id === s.id);
+    const waits = mm.filter(m => m.wait != null).map(m => m.wait);
+    const last = mine.length ? T(mine[mine.length-1]) : null;
+    let gap = 0;
+    if (isToday) {
+      const sd = startOfLocalDay(Date.now()), ws = sd + hm(S.org.work_start)*60000, we = sd + hm(S.org.work_end)*60000;
+      const pts = [ws, ...mine.filter(c => c.direction !== 'missed').map(T).filter(t => t >= ws && t <= we), Math.min(Date.now(), we)];
+      for (let i = 1; i < pts.length; i++) gap = Math.max(gap, pts[i] - pts[i-1]);
+    }
+    return { s, calls: out.length, inbound: mine.filter(c => c.direction === 'incoming').length, conn: conn.length, outConn: outConn.length,
+      rate: pct(outConn.length, out.length), newN, talk, avg: conn.length ? talk/conn.length : 0,
+      tgt, tgtNew, expected, pace: out.length / expected, oc,
+      missed: mm.length, missedOpen: mm.filter(m => m.status === 'open').length, missedOk: mm.filter(m => m.status === 'ok').length,
+      medWait: median(waits), last, gap, syncAge: s.last_sync_at ? Date.now() - Date.parse(s.last_sync_at) : Infinity };
+  }).sort((a,b) => b.calls - a.calls);
+
+  const sum = k => per.reduce((a,p) => a + p[k], 0);
+  const tot = { calls: sum('calls'), conn: sum('conn'), outConn: sum('outConn'), newN: sum('newN'), talk: sum('talk'), inbound: sum('inbound'),
+    tgt: sum('tgt'), expected: sum('expected'), missed: missed.length, missedOpen: missed.filter(m => m.status === 'open').length,
+    missedOk: missed.filter(m => m.status === 'ok').length, medWait: median(missed.filter(m => m.wait != null).map(m => m.wait)),
+    interested: per.reduce((a,p) => a + p.oc.interested, 0), followUp: per.reduce((a,p) => a + p.oc.follow_up, 0) };
+  tot.rate = pct(tot.outConn, tot.calls); tot.avg = tot.conn ? tot.talk / tot.conn : 0;
+  const oc = {interested:0, follow_up:0, not_interested:0, none:0};
+  inR.filter(c => (c.direction==='outgoing'||c.direction==='incoming') && c.duration_sec >= short).forEach(c => oc[c.outcome || 'none']++);
+  return { from, to, days, per, tot, oc, missed, inR, frac, isToday };
+}
+function compute(){
+  const [from, to] = rangeBounds();
+  const M = stats(from, to, S.range === 'today' ? dayFraction() : 1);
+  const h0 = Math.floor(hm(S.org.work_start)/60), h1 = Math.ceil(hm(S.org.work_end)/60);
+  M.hours = []; for (let h = h0; h < h1; h++) M.hours.push({h, nw:0, r:0});
+  M.inR.filter(c => c.direction === 'outgoing').forEach(c => { const x = M.hours.find(o => o.h === hourOf(T(c))); if (x) c.is_new_team ? x.nw++ : x.r++; });
+  M.daysArr = [];
+  if (S.range !== 'today' && S.range !== 'yesterday') {
+    for (let t = startOfLocalDay(from); t < to; t += D) {
+      if (!(S.org.work_days||[]).includes(isoDow(t))) continue;
+      const k = dayKey(t); const d = M.inR.filter(c => c.direction === 'outgoing' && dayKey(T(c)) === k);
+      M.daysArr.push({t, calls: d.length, nw: d.filter(c => c.is_new_team).length});
+    }
+  }
+  return M;
+}
+function scorecard(){
+  const now = Date.now(), ws = weekStart(now);
+  const cur = stats(ws, now), prev = stats(ws - 7*D, now - 7*D);
+  const rows = cur.per.map(p => {
+    const q = prev.per.find(x => x.s.id === p.s.id) || {calls:0,newN:0,rate:0,talk:0,oc:{interested:0}};
+    return { p, q, dCalls: p.calls - q.calls, gCalls: q.calls ? (p.calls - q.calls) / q.calls : null };
+  });
+  const top = (key, min = 0, fn) => { const c = rows.filter(r => (fn ? fn(r) : r.p[key]) != null && r.p.calls >= min); return c.sort((a,b) => (fn ? fn(b) - fn(a) : b.p[key] - a.p[key]))[0]; };
+  const badges = [];
+  const add = (title, r, val, note) => { if (r) badges.push({title, name: r.p.s.name, val, note}); };
+  const tc = top('calls'); add('Top caller', tc, `${tc?.p.calls} calls`, 'Most calls made this week');
+  const tn = top('newN'); add('New-number hunter', tn, `${tn?.p.newN} new numbers`, 'Most first-time contacts');
+  const br = top('rate', 20); add('Best connect rate', br, `${br?.p.rate}% answered`, 'At least 20 calls');
+  const ti = top(null, 0, r => r.p.oc.interested); add('Most interested leads', ti, `${ti?.p.oc.interested} interested`, 'Tagged after the call');
+  const mi = rows.filter(r => r.q.calls >= 10).sort((a,b) => b.gCalls - a.gCalls)[0];
+  if (mi && mi.gCalls > 0) add('Most improved', mi, `+${Math.round(mi.gCalls*100)}% calls`, 'vs the same days last week');
+  const fc = rows.filter(r => r.p.medWait != null && r.p.missed >= 2).sort((a,b) => a.p.medWait - b.p.medWait)[0];
+  add('Fastest call-back', fc, fc ? fmtMin(fc.p.medWait) : '', 'Median time to return a missed call');
+  return { cur, prev, rows, badges, ws };
+}
+function campaignStats(M){
+  const short = S.org.short_call_sec ?? 10;
+  const keys = [...new Set(M.inR.map(c => c.campaign_id ?? null))];
+  return keys.map(id => {
+    const cs = M.inR.filter(c => (c.campaign_id ?? null) === id);
+    const out = cs.filter(c => c.direction === 'outgoing');
+    const conn = cs.filter(c => (c.direction==='outgoing'||c.direction==='incoming') && c.duration_sec >= short);
+    const oc = {interested:0, follow_up:0, not_interested:0};
+    conn.forEach(c => { if (c.outcome) oc[c.outcome]++; });
+    const tagged = oc.interested + oc.follow_up + oc.not_interested;
+    return { id, name: campName(id), calls: out.length, newN: out.filter(c => c.is_new_team).length, rate: pct(out.filter(c => c.duration_sec >= short).length, out.length),
+      talk: cs.reduce((a,c) => a + c.duration_sec, 0), oc, tagged, interestRate: pct(oc.interested, tagged), per100: out.length ? Math.round(oc.interested*1000/out.length)/10 : 0,
+      staff: new Set(cs.map(c => c.staff_id)).size };
+  }).sort((a,b) => b.calls - a.calls);
+}
+function followupList(){
+  const ids = new Set(S.staff.filter(s => S.team === 'all' || s.team === S.team).map(s => s.id));
+  return S.followups.filter(f => ids.has(f.staff_id) && (S.campaign === 'all' || String(f.campaign_id ?? 'none') === S.campaign))
+    .map(f => ({...f, due: Date.parse(f.due_at), t: Date.parse(f.started_at), overdue: Date.parse(f.due_at) < Date.now()}))
+    .sort((a,b) => a.due - b.due);
+}
+function attention(M){
+  const a = [];
+  const idleMs = (S.org.idle_alert_min ?? 60) * 60000;
+  const fu = followupList().filter(f => f.overdue);
+  M.missed.filter(m => m.status === 'open').slice(-8).reverse().forEach(m =>
+    a.push(['', `${m.staff_name} missed a call at ${fmtTime(m.t)}${S.range!=='today'?' on '+fmtDay(m.t):''}, not returned yet`, contactText(m.number_hash)]));
+  if (fu.length) a.push(['', `${fu.length} follow-up${fu.length>1?'s are':' is'} overdue (oldest from ${fmtDay(fu[0].t)}, ${fu[0].staff_name})`]);
+  M.per.forEach(p => {
+    if (p.syncAge > 2*3600e3) a.push(['', `${p.s.name}'s phone hasn't synced for ${p.syncAge === Infinity ? 'ever (app not set up)' : fmtDur(p.syncAge/1000)}`]);
+    if (M.isToday && p.gap > idleMs && M.frac > 0) a.push(['w', `${p.s.name} had a ${fmtDur(p.gap/1000)} gap with no calls today`]);
+    if (M.isToday && M.frac > 0.25 && p.pace < 0.6) a.push(['w', `${p.s.name} is at ${p.calls} of ${p.expected} expected calls by now`]);
+  });
+  const late = M.missed.filter(m => m.status === 'late').length;
+  if (late) a.push(['w', `${late} missed call${late>1?'s were':' was'} returned later than ${S.org.callback_hours}h`]);
+  return a;
+}
+
+/* ---------------- RENDER ---------------- */
+function render(){
+  const app = $('#app');
+  if (S.mode === 'login') return renderLogin(app);
+  if (S.mode === 'connect') return renderConnect(app);
+  if (!S.org.work_start) { app.innerHTML = `<div class="center"><p class="hint">${S.error ? '<span class="err">'+esc(S.error)+'</span>' : 'Loading…'}</p></div>`; return; }
+  const M = compute();
+  const teams = [...new Set(S.staff.map(s => s.team))].sort();
+  const fuOver = followupList().filter(f => f.overdue).length;
+  const paceTxt = S.range === 'today' ? `${pct(M.tot.calls, M.tot.expected)}% of where the team should be by now` : `${pct(M.tot.calls, M.tot.tgt)}% of target`;
+  const scroll = window.scrollY;
+
+  app.innerHTML = `
+  ${S.mode === 'demo' ? `<div class="banner"><span>You're viewing sample data for 8 staff. Connect your Supabase project to see real calls.</span><button data-act="connect">Connect database</button></div>` : ''}
+  <header class="band"><div class="wrap">
+    <div class="top">
+      <div><div class="brand">${esc(S.org.org_name || 'PUMO')} · CallTrack</div>
+        <h1>${M.tot.calls.toLocaleString()} calls ${S.range === 'today' ? 'so far today' : S.range === 'yesterday' ? 'yesterday' : rangeLabel().toLowerCase()}</h1>
+        <div class="sub">${paceTxt} · ${M.per.length} staff · ${S.loadedAt ? 'updated ' + fmtTime(S.loadedAt) : ''}</div></div>
+      <div class="ctrl">
+        <div class="seg" role="group" aria-label="Date range">${RANGES.map(([k,l]) => `<button data-range="${k}" class="${S.range===k?'on':''}">${l}</button>`).join('')}</div>
+        <select id="teamSel" aria-label="Team"><option value="all">All teams</option>${teams.map(t => `<option ${S.team===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
+        <select id="campSel" aria-label="Campaign"><option value="all">All campaigns</option>${S.campaigns.map(c => `<option value="${c.id}" ${S.campaign===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="none" ${S.campaign==='none'?'selected':''}>No campaign</option></select>
+        <button class="btn" data-act="report">Send report (PDF)</button>
+      </div>
+    </div>
+    <div class="kpis">
+      ${kpi('Calls made', M.tot.calls.toLocaleString(), `target ${(S.range==='today'?M.tot.expected:M.tot.tgt).toLocaleString()}${S.range==='today'?' by now':''}`, true)}
+      ${kpi('New numbers', M.tot.newN.toLocaleString(), `${pct(M.tot.newN, M.tot.calls)}% of calls made`)}
+      ${kpi('Connect rate', M.tot.rate + '%', `${M.tot.outConn} answered, ${S.org.short_call_sec}s+`)}
+      ${kpi('Talk time', fmtDur(M.tot.talk), `avg ${fmtDur(M.tot.avg)} per call`)}
+      ${kpi('Interested', M.tot.interested.toLocaleString(), `${M.tot.followUp} to follow up`)}
+      ${kpi('Missed-call response', fmtMin(M.tot.medWait), `median · ${M.tot.missedOpen} not called back`)}
+    </div>
+    <nav class="tabs">${[['board','Leaderboard'],['insights','Insights'],['scorecard','Weekly scorecard'],['campaigns','Campaigns'],['followups','Follow-ups',fuOver],['leads','Leads',S.leadRows.filter(l => !l.calls).length || 0],['staff','Staff & phones'],['settings','Settings']]
+      .map(([k,l,n]) => `<button data-tab="${k}" class="${S.tab===k?'on':''}">${l}${n?`<span class="count">${n}</span>`:''}</button>`).join('')}</nav>
+  </div></header>
+  <main class="band"><div class="wrap">
+    ${S.error ? `<p class="err">${esc(S.error)}</p>` : ''}
+    ${({board, insights, scorecard: scoreTab, campaigns: campTab, followups: fuTab, leads: leadsTab, staff: staffTab, settings: settingsTab})[S.tab](M)}
+  </div></main>
+  <div class="foot">Metadata only: no audio is recorded and phone numbers are scrambled on each phone before upload.
+   ${S.mode === 'live' ? ` · <button class="btn ghost sm" data-act="logout">Sign out</button>` : ''}</div>`;
+  window.scrollTo(0, scroll);
+}
+const kpi = (label, val, small, gold) => `<div class="kpi ${gold?'gold':''}"><span>${label}</span><b>${val}</b><small>${small}</small></div>`;
+const delta = (a, b, unit = '') => { const d = a - b; return d > 0 ? `<span class="up">+${d}${unit}</span>` : d < 0 ? `<span class="down">${d}${unit}</span>` : `<span class="flat">0</span>`; };
+
+function board(M){
+  const isToday = S.range === 'today';
+  const rows = M.per.map((p,i) => {
+    const target = isToday ? p.expected : p.tgt;
+    return `<tr class="click" tabindex="0" data-staff="${p.s.id}">
+      <td class="who"><b>${i+1}. ${esc(p.s.name)}</b><small>${esc(p.s.team)}</small></td>
+      <td class="n"><b>${p.calls}</b></td>
+      <td><div class="bar ${p.pace < 0.7 ?'low':''}"><i style="width:${Math.min(100, pct(p.calls, target))}%"></i></div><div class="pace">${pct(p.calls,target)}% of ${target}${isToday?' by now':''}</div></td>
+      <td class="n">${p.newN}<span class="pace"> / ${p.tgtNew}</span></td>
+      <td class="n">${p.rate}%</td>
+      <td class="n">${fmtDur(p.talk)}</td>
+      <td class="n">${fmtDur(p.avg)}</td>
+      <td class="n">${p.oc.interested}</td>
+      <td class="n">${fmtMin(p.medWait)}</td>
+      <td class="n">${p.missedOpen ? `<span class="chip bad">${p.missedOpen}</span>` : '0'}</td>
+      <td class="n">${p.last ? fmtTime(p.last) : '—'}</td></tr>`;
+  }).join('');
+  const al = attention(M);
+  return `<section class="card"><h2>Who's on pace</h2><p class="hint">Click a name to see their calls. Red bars are below 70% of target pace.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Calls</th><th>Target pace</th><th class="n">New</th><th class="n">Connect</th><th class="n">Talk</th><th class="n">Avg call</th><th class="n">Interested</th><th class="n">Call-back time</th><th class="n">Missed open</th><th class="n">Last call</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="11">No staff yet — add them under Staff & phones.</td></tr>'}</tbody></table></div>
+      <div class="actions" style="margin-top:14px"><button class="btn" data-act="report">Send report (PDF)</button><button class="btn ghost" data-act="csv">CSV for Excel</button></div></section>
+    <section class="card"><h2>Needs attention</h2><p class="hint">Things a manager can act on now.</p>
+      ${al.length ? `<ul class="alerts">${al.slice(0,16).map(([c,t,chip]) => `<li><span class="dot ${c}"></span><span>${esc(t)}${chip?` <span class="chip">${chip}</span>`:''}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing needs attention right now.</p>'}</section>`;
+}
+
+function bars(items, max, target){
+  return `<div class="hours">${items.map(d => `<div class="col" title="${esc(d.title)}"><b>${d.nw+d.r||''}</b>
+    <div class="st"><i class="nw" style="height:${d.nw*100/max}%"></i><i class="r" style="height:${d.r*100/max}%"></i>${target?`<u style="bottom:${target*100/max}%"></u>`:''}</div><em>${d.label}</em></div>`).join('')}</div>`;
+}
+function insights(M){
+  const maxH = Math.max(1, ...M.hours.map(h => h.nw + h.r));
+  const ocT = M.oc.interested + M.oc.follow_up + M.oc.not_interested + M.oc.none;
+  const ocRow = (l,v,c) => `<div class="row"><span>${l}</span><div class="bar"><i style="width:${pct(v,ocT)}%;background:${c}"></i></div><span>${v}</span></div>`;
+  let trend = '';
+  if (M.daysArr.length) {
+    const tgtDay = M.per.reduce((a,p) => a + p.s.daily_call_target, 0);
+    const mx = Math.max(tgtDay, ...M.daysArr.map(d => d.calls), 1);
+    trend = `<section class="card"><h2>Calls per working day</h2><p class="hint">The dashed line is the team's daily target of ${tgtDay}.</p>
+      ${bars(M.daysArr.map(d => ({nw:d.nw, r:d.calls-d.nw, label:local(d.t).getUTCDate(), title:`${fmtDay(d.t)}: ${d.calls} calls, ${d.nw} new`})), mx, tgtDay)}
+      <div class="legend"><span><i style="background:var(--gold)"></i>New numbers</span><span><i style="background:var(--rep)"></i>Repeat numbers</span><span><i style="background:var(--bad)"></i>Daily target</span></div></section>`;
+  }
+  const resp = [...M.per].sort((a,b) => (a.medWait ?? 1e9) - (b.medWait ?? 1e9)).map(p => `<tr>
+    <td class="who"><b>${esc(p.s.name)}</b><small>${esc(p.s.team)}</small></td><td class="n">${p.missed}</td>
+    <td class="n">${p.missed ? pct(p.missedOk, p.missed) + '%' : '—'}</td><td class="n">${fmtMin(p.medWait)}</td>
+    <td class="n">${p.missedOpen ? `<span class="chip bad">${p.missedOpen}</span>` : '0'}</td></tr>`).join('');
+  return `<div class="grid2">
+    <section class="card"><h2>When calls happen</h2><p class="hint">Calls made by hour. Gold = first-ever contact with that number, navy = repeat or follow-up.</p>
+      ${bars(M.hours.map(h => ({nw:h.nw, r:h.r, label:h.h, title:`${h.h}:00 — ${h.nw} new, ${h.r} repeat`})), maxH)}
+      <div class="legend"><span><i style="background:var(--gold)"></i>New numbers</span><span><i style="background:var(--rep)"></i>Repeat numbers</span></div></section>
+    <section class="card"><h2>Call outcomes</h2><p class="hint">Tapped by staff on the phone right after each connected call.</p>
+      <div class="outc">${ocRow('Interested', M.oc.interested, 'var(--good)')}${ocRow('Follow up', M.oc.follow_up, 'var(--gold)')}${ocRow('Not interested', M.oc.not_interested, 'var(--bad)')}${ocRow('Not tagged', M.oc.none, 'var(--muted)')}</div>
+      <p class="hint" style="margin-top:14px">${pct(ocT - M.oc.none, ocT)}% of connected calls were tagged.</p></section>
+  </div>
+  <section class="card"><h2>Missed-call response</h2><p class="hint">How fast each person returns missed calls from customers. Target: within ${S.org.callback_hours} hours. Team median: <b>${fmtMin(M.tot.medWait)}</b>, ${pct(M.tot.missedOk, M.tot.missed)}% returned on time.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Missed calls</th><th class="n">Returned on time</th><th class="n">Median call-back</th><th class="n">Not called back</th></tr></thead><tbody>${resp}</tbody></table></div></section>
+  ${trend}`;
+}
+
+function scoreTab(){
+  const W = scorecard();
+  const dayN = Math.min(7, workDaysIn(W.ws, Date.now()));
+  const rows = [...W.rows].sort((a,b) => b.p.calls - a.p.calls).map(r => `<tr>
+    <td class="who"><b>${esc(r.p.s.name)}</b><small>${esc(r.p.s.team)}</small></td>
+    <td class="n"><b>${r.p.calls}</b> ${delta(r.p.calls, r.q.calls)}</td>
+    <td class="n">${r.p.newN} ${delta(r.p.newN, r.q.newN)}</td>
+    <td class="n">${r.p.rate}% ${delta(r.p.rate, r.q.rate, ' pts')}</td>
+    <td class="n">${fmtDur(r.p.talk)}</td>
+    <td class="n">${r.p.oc.interested} ${delta(r.p.oc.interested, r.q.oc.interested)}</td>
+    <td class="n">${r.gCalls == null ? '—' : (r.gCalls >= 0 ? '<span class="up">+' : '<span class="down">') + Math.round(r.gCalls*100) + '%</span>'}</td></tr>`).join('');
+  return `<section class="card"><h2>This week vs last week</h2><p class="hint">Week so far (${dayN} working day${dayN>1?'s':''}, from ${fmtDay(W.ws)}) compared with the same days and hours last week, so it's fair at any point in the week.</p>
+    <div class="badges">${W.badges.map(b => `<div class="badge"><span>${esc(b.title)}</span><b>${esc(b.name)}</b><small>${esc(b.val)} · ${esc(b.note)}</small></div>`).join('')}</div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Calls</th><th class="n">New numbers</th><th class="n">Connect rate</th><th class="n">Talk time</th><th class="n">Interested</th><th class="n">Calls change</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint" style="margin-top:12px">Team: ${W.cur.tot.calls} calls ${delta(W.cur.tot.calls, W.prev.tot.calls)} · ${W.cur.tot.newN} new numbers ${delta(W.cur.tot.newN, W.prev.tot.newN)} · ${W.cur.tot.interested} interested ${delta(W.cur.tot.interested, W.prev.tot.interested)}</p></section>`;
+}
+
+function campTab(M){
+  const C = campaignStats(M);
+  const max = Math.max(1, ...C.map(c => c.per100));
+  const rows = C.map(c => `<tr><td class="who"><b>${esc(c.name)}</b><small>${c.staff} staff</small></td>
+    <td class="n">${c.calls}</td><td class="n">${c.newN}</td><td class="n">${c.rate}%</td><td class="n">${fmtDur(c.talk)}</td>
+    <td class="n">${c.oc.interested}</td><td class="n">${c.oc.follow_up}</td><td class="n">${c.oc.not_interested}</td>
+    <td><div class="bar"><i style="width:${c.per100*100/max}%;background:var(--good)"></i></div><div class="pace">${c.per100} per 100 calls · ${c.interestRate}% of tagged</div></td></tr>`).join('');
+  const list = S.campaigns.map(c => `<tr><td>${esc(c.name)}</td><td>${c.active ? '<span class="chip ok">Shown in app</span>' : '<span class="chip">Archived</span>'}</td>
+    <td class="n"><button class="btn ghost sm" data-camp="${c.id}">${c.active ? 'Archive' : 'Restore'}</button></td></tr>`).join('');
+  return `<section class="card"><h2>Which campaign converts best</h2><p class="hint">Staff choose what they're calling for in the app ("Calling for"). ${rangeLabel()}.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Campaign</th><th class="n">Calls</th><th class="n">New</th><th class="n">Connect</th><th class="n">Talk</th><th class="n">Interested</th><th class="n">Follow up</th><th class="n">Not interested</th><th>Interested leads</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="9">No calls in this period.</td></tr>'}</tbody></table></div></section>
+  <section class="card"><h2>Manage campaigns</h2><p class="hint">Active campaigns appear in the app's "Calling for" list on the next sync.</p>
+    <div class="actions"><input id="newCamp" placeholder="New campaign name" aria-label="New campaign name" style="flex:1;max-width:360px"><button class="btn" data-act="addCamp">Add campaign</button><span id="campMsg" class="err"></span></div>
+    <div class="scroll" style="margin-top:10px"><table><tbody>${list}</tbody></table></div></section>`;
+}
+
+function fuTab(){
+  const F = followupList(); const over = F.filter(f => f.overdue);
+  const row = f => `<tr><td class="who"><b>${esc(f.staff_name)}</b><small>${esc(f.team)}</small></td><td>${fmtDay(f.t)} ${fmtTime(f.t)}</td>
+    <td>${fmtDay(f.due)}</td><td>${f.overdue ? `<span class="chip bad">${Math.max(1, Math.floor((Date.now()-f.due)/D))}d overdue</span>` : '<span class="chip">upcoming</span>'}</td>
+    <td>${esc(campName(f.campaign_id))}</td><td>${contactHtml(f.number_hash)}</td></tr>`;
+  const byStaff = {}; over.forEach(f => byStaff[f.staff_name] = (byStaff[f.staff_name]||0) + 1);
+  return `<section class="card"><h2>${over.length} overdue follow-up${over.length===1?'':'s'}</h2>
+    <p class="hint">Calls tagged "Follow up" with no call back after ${S.org.follow_up_days} days. Staff also get a reminder on their phone with a Call now button.</p>
+    ${Object.keys(byStaff).length ? `<p>${Object.entries(byStaff).sort((a,b)=>b[1]-a[1]).map(([n,c]) => `<span class="chip bad" style="margin:0 6px 6px 0">${esc(n)}: ${c}</span>`).join('')}</p>` : ''}
+    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th>Tagged</th><th>Due</th><th>Status</th><th>Campaign</th><th>Contact</th></tr></thead>
+    <tbody>${F.map(row).join('') || '<tr><td colspan="6">No open follow-ups.</td></tr>'}</tbody></table></div></section>`;
+}
+
+function leadsTab(){
+  if (!S.leadRows.length) return `<section class="card"><h2>Leads</h2><p class="hint">No leads yet. Connect your Google Sheet (see the setup guide) and leads appear here within 15 minutes.</p></section>`;
+  const sel = S.leadBd || 'all';
+  const L = S.leadRows.filter(l => sel === 'all' || (l.assigned_bd || '') === (sel === 'none' ? '' : sel));
+  const called = L.filter(l => l.calls > 0), answered = L.filter(l => l.answered > 0), interested = L.filter(l => l.last_outcome === 'interested');
+  const notCalled = L.filter(l => !l.calls).sort((a,b) => Date.parse(b.lead_created_at||0) - Date.parse(a.lead_created_at||0));
+  const noAnswer = L.filter(l => l.calls > 0 && !l.answered).sort((a,b) => Date.parse(b.last_at) - Date.parse(a.last_at));
+  const ageDays = l => l.lead_created_at ? Math.floor((Date.now() - Date.parse(l.lead_created_at)) / D) : null;
+  const group = key => { const g = {}; L.forEach(l => String(l[key] || '').split(',').map(x => x.trim()).filter(Boolean).concat(l[key] ? [] : ['—']).forEach(k => { const o = g[k] ||= {k, n:0, c:0, a:0, i:0}; o.n++; if (l.calls) o.c++; if (l.answered) o.a++; if (l.last_outcome === 'interested') o.i++; })); return Object.values(g).sort((a,b) => b.n - a.n); };
+  const gRows = arr => arr.map(o => `<tr><td><b>${esc(o.k)}</b></td><td class="n">${o.n}</td><td class="n">${o.c}</td><td><div class="bar ${pct(o.c,o.n) < 50 ? 'low':''}"><i style="width:${pct(o.c,o.n)}%"></i></div><div class="pace">${pct(o.c,o.n)}% contacted</div></td><td class="n">${o.a}</td><td class="n">${o.i}</td></tr>`).join('');
+  const bds = [...new Set(S.leadRows.map(l => l.assigned_bd || ''))].filter(Boolean).sort();
+  const bdRows = group('assigned_bd').map(o => ({...o, k: o.k === '—' ? 'Unassigned' : `${bdName(o.k)} (${o.k})`}));
+  const leadRow = (l, showCall) => `<tr><td>${esc(l.name || '(no name)')}${l.phone_last4 ? ` <span class="pace">··${esc(l.phone_last4)}</span>` : ''}</td><td>${esc(l.courses || '')}</td><td>${esc(l.city || '')}</td><td>${esc(l.assigned_bd ? bdName(l.assigned_bd) : '—')}</td>
+    <td>${l.lead_created_at ? fmtDay(Date.parse(l.lead_created_at)) : ''}${ageDays(l) != null && !l.calls ? ` <span class="chip ${ageDays(l) > 2 ? 'bad' : ''}">${ageDays(l)}d waiting</span>` : ''}</td>
+    ${showCall ? `<td>${l.last_at ? fmtDay(Date.parse(l.last_at)) + ' ' + fmtTime(Date.parse(l.last_at)) : ''}</td><td>${esc(l.last_by || '')}</td><td class="n">${l.calls}</td>` : ''}</tr>`;
+  return `<section class="card"><h2>${pct(called.length, L.length)}% of leads contacted</h2>
+    <p class="hint">From your Google Sheet, updated every 15 minutes. Matching is by scrambled phone number, so it works for every call made on a CallTrack phone.</p>
+    <div class="actions" style="margin-bottom:14px"><select id="leadBdSel" aria-label="Assigned BD"><option value="all">All BDs</option>${bds.map(b => `<option value="${esc(b)}" ${sel===b?'selected':''}>${esc(bdName(b))} (${esc(b)})</option>`).join('')}<option value="none" ${sel==='none'?'selected':''}>Unassigned</option></select></div>
+    <div class="badges">
+      <div class="badge"><span>LEADS</span><b>${L.length}</b><small>in the sheet</small></div>
+      <div class="badge"><span>CONTACTED</span><b>${called.length}</b><small>${answered.length} answered at least once</small></div>
+      <div class="badge"><span>NOT CALLED YET</span><b>${notCalled.length}</b><small>${notCalled.filter(l => ageDays(l) > 2).length} waiting more than 2 days</small></div>
+      <div class="badge"><span>CALLED, NO ANSWER</span><b>${noAnswer.length}</b><small>try again at a different time</small></div>
+      <div class="badge"><span>INTERESTED</span><b>${interested.length}</b><small>latest outcome tagged</small></div>
+      <div class="badge"><span>CONVERSION</span><b>${pct(interested.length, answered.length)}%</b><small>interested ÷ answered</small></div>
+    </div></section>
+  <div class="grid2 even">
+    <section class="card"><h2>By assigned BD</h2><div class="scroll"><table class="stack"><thead><tr><th>BD</th><th class="n">Leads</th><th class="n">Contacted</th><th>Coverage</th><th class="n">Answered</th><th class="n">Interested</th></tr></thead><tbody>${gRows(bdRows)}</tbody></table></div></section>
+    <section class="card"><h2>By course</h2><div class="scroll"><table class="stack"><thead><tr><th>Course</th><th class="n">Leads</th><th class="n">Contacted</th><th>Coverage</th><th class="n">Answered</th><th class="n">Interested</th></tr></thead><tbody>${gRows(group('courses'))}</tbody></table></div></section>
+  </div>
+  <section class="card"><h2>Not called yet (${notCalled.length})</h2><p class="hint">Newest leads first. Leads go cold fast — aim to call within a day.</p>
+    <div class="scroll" style="max-height:520px"><table class="stack"><thead><tr><th>Lead</th><th>Course</th><th>City</th><th>Assigned to</th><th>Lead date</th></tr></thead><tbody>${notCalled.slice(0,200).map(l => leadRow(l, false)).join('') || '<tr><td colspan="5">Every lead has been called.</td></tr>'}</tbody></table></div></section>
+  <section class="card"><h2>Called but never answered (${noAnswer.length})</h2><p class="hint">Worth another try — ideally at a different time of day.</p>
+    <div class="scroll" style="max-height:420px"><table class="stack"><thead><tr><th>Lead</th><th>Course</th><th>City</th><th>Assigned to</th><th>Lead date</th><th>Last tried</th><th>By</th><th class="n">Tries</th></tr></thead><tbody>${noAnswer.slice(0,200).map(l => leadRow(l, true)).join('') || '<tr><td colspan="8">None.</td></tr>'}</tbody></table></div></section>`;
+}
+
+function staffTab(){
+  const rows = S.staff.map(s => `<tr>
+    <td class="who"><b>${esc(s.name)}</b><small>${esc(s.team)} · code ${esc(s.staff_code)}${s.bd_code ? ' · BD ' + esc(s.bd_code) : ''}</small></td>
+    <td class="n">${s.daily_call_target}</td><td class="n">${s.daily_new_target}</td><td class="n">${s.daily_talk_target_min} min</td>
+    <td>${s.active ? (s.last_sync_at ? `<span class="chip ${Date.now()-Date.parse(s.last_sync_at) > 2*3600e3 ? 'bad':'ok'}">synced ${fmtDur((Date.now()-Date.parse(s.last_sync_at))/1000)} ago</span>` : '<span class="chip">waiting for phone</span>') : '<span class="chip">inactive</span>'}</td>
+    <td class="n"><button class="btn ghost sm" data-code="${s.id}">Setup code</button> <button class="btn ghost sm" data-edit="${s.id}">Edit</button></td></tr>`).join('');
+  return `<section class="card"><h2>Staff & phones</h2><p class="hint">Add a person, then send them their setup code. They paste it into the CallTrack app once.</p>
+    <p><button class="btn" data-act="add">+ Add staff</button></p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Calls / day</th><th class="n">New / day</th><th class="n">Talk / day</th><th>Phone</th><th class="n"></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+
+function settingsTab(){
+  const o = S.org;
+  return `<section class="card"><h2>Settings</h2><p class="hint">Only calls inside working hours and working days are uploaded from phones.</p>
+    <form id="setForm" class="form">
+      <label>Company name<input name="org_name" value="${esc(o.org_name)}"></label>
+      <label>Work starts<input name="work_start" type="time" value="${esc(String(o.work_start).slice(0,5))}"></label>
+      <label>Work ends<input name="work_end" type="time" value="${esc(String(o.work_end).slice(0,5))}"></label>
+      <label>Working days (1=Mon … 7=Sun)<input name="work_days" value="${esc((o.work_days||[]).join(','))}"></label>
+      <label>Call back missed calls within (hours)<input name="callback_hours" type="number" min="1" value="${o.callback_hours}"></label>
+      <label>Follow-up reminder after (days)<input name="follow_up_days" type="number" min="1" value="${o.follow_up_days ?? 2}"></label>
+      <label>Ignore calls shorter than (seconds)<input name="short_call_sec" type="number" min="0" value="${o.short_call_sec}"></label>
+      <label>Flag idle gaps longer than (minutes)<input name="idle_alert_min" type="number" min="10" value="${o.idle_alert_min}"></label>
+      <label>Dashboard link (shown in the 7pm email)<input name="dashboard_url" type="url" placeholder="https://…" value="${esc(o.dashboard_url || '')}"></label>
+    </form><button class="btn" data-act="saveSettings">Save settings</button> <span id="setMsg" class="ok"></span></section>`;
+}
+
+/* ---------------- modals ---------------- */
+function openModal(html){ $('#modalBody').innerHTML = html; $('#modal').classList.add('open'); $('#modal .close').focus(); }
+function closeModal(){ $('#modal').classList.remove('open'); }
+
+function staffDetail(id){
+  const s = S.staff.find(x => x.id === id); if (!s) return;
+  const [from, to] = rangeBounds();
+  const mine = S.calls.filter(c => c.staff_id === id && T(c) >= from && T(c) < to).reverse();
+  const lbl = {interested:'<span class="chip ok">Interested</span>', follow_up:'<span class="chip new">Follow up</span>', not_interested:'<span class="chip bad">Not interested</span>'};
+  const dirTxt = {outgoing:'Out', incoming:'In', missed:'Missed', rejected:'Rejected'};
+  openModal(`<h2>${esc(s.name)}</h2><p class="hint">${mine.length} calls · ${rangeLabel()}. Leads from your Google Sheet show by name; other numbers show as a short code.</p>
+    <div class="scroll" style="max-height:60vh"><table class="stack"><thead><tr><th>When</th><th>Type</th><th class="n">Length</th><th>Contact</th><th>Campaign</th><th>Outcome</th></tr></thead><tbody>
+    ${mine.slice(0,400).map(c => `<tr><td>${S.range==='today'?'':fmtDay(T(c))+' '}${fmtTime(T(c))}</td><td>${dirTxt[c.direction]}</td><td class="n">${c.duration_sec ? fmtDur(c.duration_sec) : '—'}</td>
+      <td>${contactHtml(c.number_hash)} ${c.is_new_team ? '<span class="chip new">New</span>' : ''}</td><td>${esc(c.campaign_id ? campName(c.campaign_id) : '')}</td><td>${lbl[c.outcome] || ''}</td></tr>`).join('') || '<tr><td colspan="6">No calls in this period.</td></tr>'}
+    </tbody></table></div>`);
+}
+function setupCode(s){
+  const {url, key} = liveCfg();
+  const payload = JSON.stringify({u: url || 'https://YOUR-PROJECT.supabase.co', k: key || 'DEMO', c: s.staff_code, d: s.device_key});
+  return 'CT1:' + btoa(payload).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function showCode(id){
+  const s = S.staff.find(x => x.id === id); if (!s) return; const code = setupCode(s);
+  const msg = `Hi ${s.name.split(' ')[0]}, please install PUMO CallTrack and paste this setup code when it asks:\n\n${code}`;
+  openModal(`<h2>Setup code for ${esc(s.name)}</h2>
+    <p class="hint">Send this to ${esc(s.name.split(' ')[0])}. It only works for their phone and can be switched off by marking them inactive.${S.mode==='demo'?' (Demo code — it will not connect.)':''}</p>
+    <div class="code" id="codeTxt">${esc(code)}</div>
+    <div class="actions"><button class="btn" data-copy="codeTxt">Copy code</button><a class="btn ghost" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send on WhatsApp</a><span id="copyMsg" class="hint"></span></div>`);
+}
+function editStaff(id){
+  const s = id ? S.staff.find(x => x.id === id) : {name:'', team:'Sales', daily_call_target:40, daily_new_target:15, daily_talk_target_min:60, active:true};
+  openModal(`<h2>${id ? 'Edit ' + esc(s.name) : 'Add staff'}</h2>
+    <form id="staffForm" class="form" data-id="${id||''}">
+      <label>Full name<input name="name" required value="${esc(s.name)}"></label>
+      <label>Team<input name="team" value="${esc(s.team)}"></label>
+      <label>BD code in leads sheet (e.g. TSH)<input name="bd_code" value="${esc(s.bd_code || '')}" maxlength="10"></label>
+      <label>Calls per day target<input name="daily_call_target" type="number" min="0" value="${s.daily_call_target}"></label>
+      <label>New numbers per day target<input name="daily_new_target" type="number" min="0" value="${s.daily_new_target}"></label>
+      <label>Talk minutes per day target<input name="daily_talk_target_min" type="number" min="0" value="${s.daily_talk_target_min}"></label>
+      <label>Status<select name="active"><option value="true" ${s.active?'selected':''}>Active</option><option value="false" ${!s.active?'selected':''}>Inactive (phone stops syncing)</option></select></label>
+    </form><button class="btn" data-act="saveStaff">Save</button> <span id="staffMsg" class="err"></span>`);
+}
+async function saveStaff(){
+  const f = $('#staffForm'); const d = Object.fromEntries(new FormData(f));
+  if (!d.name.trim()) { $('#staffMsg').textContent = 'Name is required.'; return; }
+  const row = { name: d.name.trim(), team: d.team.trim() || 'Sales', bd_code: (d.bd_code || '').trim().toUpperCase() || null, daily_call_target: +d.daily_call_target, daily_new_target: +d.daily_new_target, daily_talk_target_min: +d.daily_talk_target_min, active: d.active === 'true' };
+  const id = f.dataset.id;
+  if (!id) row.staff_code = (row.name.replace(/[^A-Za-z]/g,'').slice(0,6).toUpperCase() || 'STAFF') + Math.floor(10 + Math.random()*89);
+  if (S.mode === 'demo') {
+    if (id) Object.assign(S.staff.find(s => s.id === id), row);
+    else S.staff.push({...row, id:'s'+Date.now(), device_key: Math.random().toString(16).slice(2), last_sync_at:null});
+  } else {
+    const r = id ? await S.sb.from('staff').update(row).eq('id', id) : await S.sb.from('staff').insert(row);
+    if (r.error) { $('#staffMsg').textContent = r.error.message; return; }
+    await loadLive();
+  }
+  closeModal(); render();
+  if (!id) showCode(S.staff.find(s => s.staff_code === row.staff_code)?.id);
+}
+async function saveSettings(){
+  const d = Object.fromEntries(new FormData($('#setForm')));
+  const row = { org_name: d.org_name, work_start: d.work_start, work_end: d.work_end, work_days: d.work_days.split(/[ ,]+/).map(Number).filter(n => n>=1 && n<=7),
+    callback_hours: +d.callback_hours, follow_up_days: +d.follow_up_days, short_call_sec: +d.short_call_sec, idle_alert_min: +d.idle_alert_min, dashboard_url: d.dashboard_url.trim() || null };
+  if (S.mode !== 'demo') { const r = await S.sb.from('org_settings').update(row).eq('id', 1); if (r.error) { $('#setMsg').className = 'err'; $('#setMsg').textContent = r.error.message; return; } }
+  Object.assign(S.org, row); render(); const m = $('#setMsg'); if (m) m.textContent = 'Saved.';
+}
+async function addCampaign(){
+  const name = $('#newCamp').value.trim(); if (!name) return;
+  if (S.mode === 'demo') S.campaigns.push({id: Date.now(), name, active: true});
+  else { const r = await S.sb.from('campaigns').insert({name}); if (r.error) { $('#campMsg').textContent = r.error.message; return; } const c = await S.sb.from('campaigns').select('*').order('name'); S.campaigns = c.data || S.campaigns; }
+  render();
+}
+async function toggleCampaign(id){
+  const c = S.campaigns.find(x => String(x.id) === String(id)); if (!c) return;
+  if (S.mode !== 'demo') { const r = await S.sb.from('campaigns').update({active: !c.active}).eq('id', c.id); if (r.error) { S.error = r.error.message; return render(); } }
+  c.active = !c.active; render();
+}
+
+/* ---------------- report: summary text + PDF ---------------- */
+function filterText(){
+  const parts = [];
+  if (S.team !== 'all') parts.push('Team: ' + S.team);
+  if (S.campaign !== 'all') parts.push('Campaign: ' + (S.campaign === 'none' ? 'No campaign' : campName(S.campaign)));
+  return parts.join(' · ');
+}
+function summaryText(M){
+  const t = M.tot, isToday = S.range === 'today';
+  const top = M.per.slice(0,3), low = M.per.filter(p => p.pace < 0.7).slice(-3).reverse();
+  const fu = followupList().filter(f => f.overdue).length;
+  const L = [`*${S.org.org_name} — Call report (${rangeLabel()})*`, periodText() + (filterText() ? ' · ' + filterText() : ''), '',
+    `📞 ${t.calls} calls made (${pct(t.calls, isToday ? t.expected : t.tgt)}% of ${isToday ? 'target so far' : 'target'})`,
+    `🆕 ${t.newN} new numbers · ${t.rate}% answered`,
+    `⏱ ${fmtDur(t.talk)} talk time · avg ${fmtDur(t.avg)} per call`,
+    `✅ ${t.interested} interested · ${t.followUp} follow-up`,
+    `↩️ ${t.missed} missed calls · median call-back ${fmtMin(t.medWait)} · ${t.missedOpen} not called back`,
+    fu ? `⚠️ ${fu} follow-ups overdue` : null, '',
+    '*Top performers*', ...top.map((p,i) => `${i+1}. ${p.s.name} — ${p.calls} calls, ${p.newN} new, ${p.oc.interested} interested`),
+    low.length ? '' : null, low.length ? '*Behind target*' : null, ...low.map(p => `• ${p.s.name} — ${p.calls} of ${isToday ? p.expected + ' expected by now' : p.tgt}`),
+    '', '_No calls are recorded. Metadata only._'];
+  return L.filter(x => x !== null).join('\n');
+}
+
+const NAVY = [11,31,58], NAVY2 = [22,48,90], GOLD = [255,191,0], INK = [11,31,58], MUTED = [91,107,130], LINE = [226,231,239], RED = [198,40,40], GREEN = [15,138,75];
+function buildPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'mm', format:'a4'});
+  const W = 210, M0 = 14, CW = W - 2*M0;
+  const R = compute(), t = R.tot, isToday = S.range === 'today', Wk = scorecard();
+  let y = 0;
+  const ensure = h => { if (y + h > 280) { doc.addPage(); y = 18; } };
+  const section = (title, sub) => {
+    ensure(22); y += 6;
+    doc.setFillColor(...GOLD); doc.rect(M0, y - 4.2, 3, 5.5, 'F');
+    doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...INK); doc.text(title, M0 + 6, y);
+    if (sub) { doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text(sub, M0 + 6, y + 5); y += 5; }
+    y += 4;
+  };
+  const table = (head, body, opts = {}) => {
+    doc.autoTable({ startY: y, head: [head], body, margin: {left: M0, right: M0}, theme: 'plain',
+      styles: {font:'helvetica', fontSize: 8.5, textColor: INK, cellPadding: {top:2, bottom:2, left:2, right:2}, lineColor: LINE, lineWidth: {bottom: 0.2}},
+      headStyles: {fillColor: NAVY, textColor: [255,255,255], fontStyle: 'bold', fontSize: 8},
+      alternateRowStyles: {fillColor: [247,249,252]},
+      columnStyles: opts.cols || {}, didParseCell: opts.cell, ...opts.extra });
+    y = doc.lastAutoTable.finalY + 4;
+  };
+
+  // --- header band
+  doc.setFillColor(...NAVY); doc.rect(0, 0, W, 44, 'F');
+  doc.setFillColor(...GOLD); doc.rect(0, 44, W, 1.6, 'F');
+  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...GOLD);
+  doc.text(`${(S.org.org_name || 'PUMO').toUpperCase()}  ·  CALL ACTIVITY REPORT`, M0, 13);
+  doc.setFontSize(22); doc.setTextColor(255,255,255);
+  doc.text(`${t.calls.toLocaleString()} calls ${isToday ? 'so far today' : S.range === 'yesterday' ? 'yesterday' : rangeLabel().toLowerCase()}`, M0, 25);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(201,211,227);
+  doc.text(`${periodText()}${filterText() ? '  ·  ' + filterText() : ''}`, M0, 32);
+  doc.text(`Generated ${fmtDay(Date.now())} at ${fmtTime(Date.now())}  ·  ${R.per.length} staff  ·  ${pct(t.calls, isToday ? t.expected : t.tgt)}% of ${isToday ? 'target pace' : 'target'}`, M0, 38);
+  y = 52;
+
+  // --- KPI boxes 3 x 2
+  const k = [['Calls made', t.calls.toLocaleString(), `target ${(isToday ? t.expected : t.tgt).toLocaleString()}${isToday?' by now':''}`],
+    ['New numbers', t.newN.toLocaleString(), `${pct(t.newN, t.calls)}% of calls made`],
+    ['Connect rate', t.rate + '%', `${t.outConn} answered`],
+    ['Talk time', fmtDur(t.talk), `avg ${fmtDur(t.avg)} per call`],
+    ['Interested leads', String(t.interested), `${t.followUp} to follow up`],
+    ['Missed-call response', fmtMin(t.medWait), `median · ${t.missedOpen} not called back`]];
+  const bw = (CW - 8) / 3, bh = 21;
+  k.forEach(([l,v,s],i) => {
+    const x = M0 + (i%3)*(bw + 4), yy = y + Math.floor(i/3)*(bh + 4);
+    doc.setFillColor(i === 0 ? 255 : 244, i === 0 ? 248 : 246, i === 0 ? 225 : 250); doc.roundedRect(x, yy, bw, bh, 2, 2, 'F');
+    if (i === 0) { doc.setFillColor(...GOLD); doc.rect(x, yy, 1.4, bh, 'F'); }
+    doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(l, x + 4, yy + 6);
+    doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...INK); doc.text(v, x + 4, yy + 13.5);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(s, x + 4, yy + 18.3);
+  });
+  y += 2*bh + 8;
+
+  // --- leaderboard
+  section('Leaderboard', isToday ? 'Target pace is scaled to the time of day.' : `Targets cover ${R.days} working day${R.days>1?'s':''}.`);
+  table(['#','Staff','Calls','Target','% of target','New','Connect','Talk','Avg call','Interested','Call-back','Missed open'],
+    R.per.map((p,i) => { const tg = isToday ? p.expected : p.tgt; return [i+1, p.s.name, p.calls, tg, pct(p.calls, tg) + '%', p.newN, p.rate + '%', fmtDur(p.talk), fmtDur(p.avg), p.oc.interested, fmtMin(p.medWait), p.missedOpen]; }),
+    { cols: {0:{cellWidth:6}, 1:{fontStyle:'bold'}, 2:{halign:'right', fontStyle:'bold', cellWidth:'wrap'}, 3:{halign:'right', cellWidth:'wrap'}, 4:{halign:'right', cellWidth:'wrap'}, 5:{halign:'right', cellWidth:'wrap'}, 6:{halign:'right', cellWidth:'wrap'}, 7:{halign:'right', cellWidth:'wrap'}, 8:{halign:'right', cellWidth:'wrap'}, 9:{halign:'right', cellWidth:'wrap'}, 10:{halign:'right', cellWidth:'wrap'}, 11:{halign:'right', cellWidth:'wrap'}},
+      extra: {headStyles: {fillColor: NAVY, textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.5, overflow: 'linebreak'}},
+      cell: d => { if (d.section === 'body' && d.column.index === 4) { const v = parseInt(d.cell.raw); d.cell.styles.textColor = v < 70 ? RED : v >= 100 ? GREEN : INK; d.cell.styles.fontStyle = 'bold'; }
+                   if (d.section === 'body' && d.column.index === 11 && d.cell.raw > 0) d.cell.styles.textColor = RED; } });
+
+  // --- attention
+  const al = attention(R);
+  section('Needs attention', al.length ? 'Items a manager can act on now.' : 'Nothing needs attention.');
+  doc.setFontSize(9); doc.setFont('helvetica','normal');
+  al.slice(0,14).forEach(([c, txt, chip]) => {
+    const lines = doc.splitTextToSize(txt + (chip ? '  (' + chip + ')' : ''), CW - 8);
+    ensure(lines.length * 4.6 + 2);
+    doc.setFillColor(...(c === 'w' ? GOLD : RED)); doc.circle(M0 + 1.6, y - 1.2, 1.2, 'F');
+    doc.setTextColor(...INK); doc.text(lines, M0 + 6, y); y += lines.length * 4.6 + 1.4;
+  });
+
+  // --- hourly chart
+  section('When calls happen', 'Calls made by hour. Gold = new numbers, navy = repeat.');
+  ensure(48);
+  const ch = 34, cx = M0, cw = CW, maxH = Math.max(1, ...R.hours.map(h => h.nw + h.r)), slot = cw / R.hours.length;
+  R.hours.forEach((h, i) => {
+    const x = cx + i*slot + slot*0.15, w = slot*0.7, hr = h.r/maxH*ch, hn = h.nw/maxH*ch;
+    doc.setFillColor(...NAVY2); doc.rect(x, y + ch - hr, w, hr, 'F');
+    doc.setFillColor(...GOLD); doc.rect(x, y + ch - hr - hn, w, hn, 'F');
+    doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text(String(h.h), x + w/2, y + ch + 4, {align:'center'});
+    if (h.nw + h.r) { doc.setTextColor(...INK); doc.text(String(h.nw + h.r), x + w/2, y + ch - hr - hn - 1.2, {align:'center'}); }
+  });
+  y += ch + 9;
+
+  // --- weekly scorecard
+  section('Weekly scorecard', `Week so far vs the same days last week (from ${fmtDay(Wk.ws)}).`);
+  if (Wk.badges.length) {
+    ensure(20);
+    const n = Math.min(Wk.badges.length, 6), bw2 = (CW - (Math.min(n,3)-1)*4) / Math.min(n,3), bh2 = 16;
+    Wk.badges.slice(0,6).forEach((b,i) => {
+      const x = M0 + (i%3)*(bw2 + 4), yy = y + Math.floor(i/3)*(bh2 + 3);
+      doc.setFillColor(...NAVY); doc.roundedRect(x, yy, bw2, bh2, 1.6, 1.6, 'F'); doc.setFillColor(...GOLD); doc.rect(x, yy, bw2, 1, 'F');
+      doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.setTextColor(...GOLD); doc.text(b.title.toUpperCase(), x + 3, yy + 5.5);
+      doc.setFontSize(10); doc.setTextColor(255,255,255); doc.text(doc.splitTextToSize(b.name, bw2 - 6)[0], x + 3, yy + 10.5);
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(201,211,227); doc.text(b.val, x + 3, yy + 14.2);
+    });
+    y += Math.ceil(Math.min(n,6)/3) * (bh2 + 3) + 3;
+  }
+  const sg = (a,b,u='') => { const d = a - b; return `${a}${u ? '' : ''} (${d > 0 ? '+' : ''}${d}${u})`; };
+  table(['Staff','Calls','New numbers','Connect rate','Interested','Calls change'],
+    [...Wk.rows].sort((a,b) => b.p.calls - a.p.calls).map(r => [r.p.s.name, sg(r.p.calls, r.q.calls), sg(r.p.newN, r.q.newN), `${r.p.rate}% (${r.p.rate - r.q.rate >= 0 ? '+' : ''}${r.p.rate - r.q.rate} pts)`, sg(r.p.oc.interested, r.q.oc.interested), r.gCalls == null ? '—' : `${r.gCalls >= 0 ? '+' : ''}${Math.round(r.gCalls*100)}%`]),
+    { cols: {0:{fontStyle:'bold'}, 1:{halign:'right'}, 2:{halign:'right'}, 3:{halign:'right'}, 4:{halign:'right'}, 5:{halign:'right', fontStyle:'bold'}},
+      cell: d => { if (d.section === 'body' && d.column.index === 5 && d.cell.raw !== '—') d.cell.styles.textColor = String(d.cell.raw).startsWith('-') ? RED : GREEN; } });
+
+  // --- campaigns
+  const C = campaignStats(R);
+  if (C.length) {
+    section('Campaign performance', 'Interested leads per 100 calls shows which campaign converts best.');
+    table(['Campaign','Calls','New','Connect','Interested','Follow up','Not interested','Per 100 calls'],
+      C.map(c => [c.name, c.calls, c.newN, c.rate + '%', c.oc.interested, c.oc.follow_up, c.oc.not_interested, c.per100]),
+      { cols: {0:{fontStyle:'bold', cellWidth:52}, 1:{halign:'right'}, 2:{halign:'right'}, 3:{halign:'right'}, 4:{halign:'right'}, 5:{halign:'right'}, 6:{halign:'right'}, 7:{halign:'right', fontStyle:'bold'}} });
+  }
+
+  // --- response time
+  section('Missed-call response', `Target: call back within ${S.org.callback_hours} hours. Team median ${fmtMin(t.medWait)}, ${pct(t.missedOk, t.missed)}% on time.`);
+  table(['Staff','Missed calls','Returned on time','Median call-back','Not called back'],
+    [...R.per].sort((a,b) => (a.medWait ?? 1e9) - (b.medWait ?? 1e9)).map(p => [p.s.name, p.missed, p.missed ? pct(p.missedOk, p.missed) + '%' : '—', fmtMin(p.medWait), p.missedOpen]),
+    { cols: {0:{fontStyle:'bold'}, 1:{halign:'right'}, 2:{halign:'right'}, 3:{halign:'right'}, 4:{halign:'right'}},
+      cell: d => { if (d.section === 'body' && d.column.index === 4 && d.cell.raw > 0) d.cell.styles.textColor = RED; } });
+
+  // --- leads coverage
+  if (S.leadRows.length) {
+    const LR = S.leadRows, lc = LR.filter(l => l.calls > 0).length, ln = LR.filter(l => !l.calls);
+    section('Leads coverage', `${lc} of ${LR.length} leads from the Google Sheet contacted (${pct(lc, LR.length)}%). ${ln.length} not called yet.`);
+    const g = {}; LR.forEach(l => { const k = l.assigned_bd ? `${bdName(l.assigned_bd)} (${l.assigned_bd})` : 'Unassigned'; const o = g[k] ||= [k,0,0,0,0]; o[1]++; if (l.calls) o[2]++; if (l.answered) o[3]++; if (l.last_outcome === 'interested') o[4]++; });
+    table(['Assigned BD','Leads','Contacted','Coverage','Answered','Interested'], Object.values(g).sort((a,b) => b[1]-a[1]).map(o => [o[0], o[1], o[2], pct(o[2], o[1]) + '%', o[3], o[4]]),
+      { cols: {0:{fontStyle:'bold'}, 1:{halign:'right'}, 2:{halign:'right'}, 3:{halign:'right', fontStyle:'bold'}, 4:{halign:'right'}, 5:{halign:'right'}} });
+  }
+
+  // --- follow-ups
+  const F = followupList().filter(f => f.overdue);
+  section('Overdue follow-ups', F.length ? `${F.length} call${F.length>1?'s':''} tagged "Follow up" with no call back after ${S.org.follow_up_days} days${F.length > 25 ? ' (oldest 25 shown; full list on the dashboard)' : ''}.` : 'None — every follow-up has been called back.');
+  if (F.length) table(['Staff','Tagged on','Due','Days overdue','Campaign','Contact'],
+    F.slice(0,25).map(f => [f.staff_name, `${fmtDay(f.t)} ${fmtTime(f.t)}`, fmtDay(f.due), Math.max(1, Math.floor((Date.now()-f.due)/D)), campName(f.campaign_id), contactText(f.number_hash)]),
+    { cols: {0:{fontStyle:'bold'}, 3:{halign:'right', textColor: RED}} });
+
+  // --- footer on every page
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    doc.setDrawColor(...LINE); doc.line(M0, 287, W - M0, 287);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
+    doc.text('PUMO CallTrack  ·  Call metadata only: no recordings, phone numbers are scrambled on each phone.', M0, 291.5);
+    doc.text(`Page ${i} of ${pages}`, W - M0, 291.5, {align:'right'});
+  }
+  return doc;
+}
+const pdfName = () => `CallTrack-Report-${S.range}-${dayKey(Date.now())}.pdf`;
+
+async function saveBlob(name, blob){
+  if (window.claude?.use) {                       // inside Claude: ask the viewer to save
+    const dl = await window.claude.use('downloads').catch(() => null);
+    if (dl) { await dl.save({filename: name, data: blob}); return 'saved'; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return 'saved';
+}
+const canShareFiles = () => { try { return !window.claude && !!navigator.canShare && navigator.canShare({files:[new File([''], 'x.pdf', {type:'application/pdf'})]}); } catch { return false; } };
+
+function reportModal(){
+  const M = compute(); const txt = summaryText(M);
+  const mail = `mailto:?subject=${encodeURIComponent(`${S.org.org_name} call report — ${rangeLabel()}`)}&body=${encodeURIComponent(txt.replace(/[*_]/g,''))}`;
+  openModal(`<h2>Send the report</h2>
+    <p class="hint">${esc(rangeLabel())} · ${esc(periodText())}${filterText() ? ' · ' + esc(filterText()) : ''}. Change the date range or filters first to report on a different period.</p>
+    <div class="actions">
+      <button class="btn" data-act="pdf">Download PDF report</button>
+      ${canShareFiles() ? '<button class="btn" data-act="sharePdf">Share PDF (WhatsApp, email…)</button>' : ''}
+      <span id="pdfMsg" class="hint"></span>
+    </div>
+    <p class="hint" style="margin-top:16px">Or send a quick text summary:</p>
+    <div class="code" id="sumTxt">${esc(txt)}</div>
+    <div class="actions"><button class="btn ghost" data-copy="sumTxt">Copy summary</button>
+      <a class="btn ghost" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Send on WhatsApp</a>
+      <a class="btn ghost" href="${mail}">Email</a><span id="copyMsg" class="hint"></span></div>`);
+}
+async function doPdf(share){
+  const msg = $('#pdfMsg');
+  if (!window.jspdf?.jsPDF || !window.jspdf.jsPDF.API?.autoTable) { msg.className = 'err'; msg.textContent = 'The PDF tool did not load. Check your internet connection and reload.'; return; }
+  msg.className = 'hint'; msg.textContent = 'Building PDF…';
+  try {
+    const blob = buildPDF().output('blob');
+    if (share) {
+      await navigator.share({files: [new File([blob], pdfName(), {type:'application/pdf'})], title: `${S.org.org_name} call report`, text: `Call report — ${rangeLabel()}`});
+      msg.textContent = 'Shared.';
+    } else { await saveBlob(pdfName(), blob); msg.textContent = 'PDF ready: ' + pdfName(); }
+  } catch (e) {
+    msg.className = e?.code === 'declined' || e?.name === 'AbortError' ? 'hint' : 'err';
+    msg.textContent = e?.code === 'declined' || e?.name === 'AbortError' ? 'Cancelled.' : 'Could not create the PDF: ' + (e?.message || e);
+  }
+}
+async function csv(){
+  const M = compute();
+  const head = ['Staff','Team','Calls made','Target','New numbers','Connect rate %','Talk time (min)','Avg call (s)','Incoming','Missed','Missed not returned','Median call-back (min)','Interested','Follow up','Not interested'];
+  const lines = [head, ...M.per.map(p => [p.s.name, p.s.team, p.calls, p.tgt, p.newN, p.rate, Math.round(p.talk/60), Math.round(p.avg), p.inbound, p.missed, p.missedOpen, p.medWait == null ? '' : Math.round(p.medWait), p.oc.interested, p.oc.follow_up, p.oc.not_interested])]
+    .map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  try { await saveBlob(`calltrack-${S.range}-${dayKey(Date.now())}.csv`, new Blob([lines], {type:'text/csv'})); }
+  catch { openModal(`<h2>CSV export</h2><p class="hint">Copy the data below and paste it into Excel or Google Sheets.</p><div class="code" id="csvTxt" style="max-height:50vh;overflow:auto">${esc(lines)}</div><button class="btn" data-copy="csvTxt">Copy</button> <span id="copyMsg" class="hint"></span>`); }
+}
+
+/* ---------------- login / connect ---------------- */
+function renderLogin(app){
+  app.innerHTML = `<div class="center"><div class="card"><div class="brand" style="color:var(--gold-ink)">PUMO · CallTrack</div><h2 style="margin-top:6px">Manager sign in</h2>
+    <form id="loginForm" class="form" style="grid-template-columns:1fr"><label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label></form>
+    <div class="actions"><button class="btn" data-act="login">Sign in</button><button class="btn ghost" data-act="demo">View demo</button></div><p class="err" id="loginErr">${esc(S.error||'')}</p></div></div>`;
+}
+function renderConnect(app){
+  const c = liveCfg();
+  app.innerHTML = `<div class="center"><div class="card"><h2>Connect your database</h2><p class="hint">From Supabase → Project Settings → API. Saved in this browser only. For a permanent setup, paste them into the CONFIG line at the top of this file.</p>
+    <form id="connForm" class="form" style="grid-template-columns:1fr"><label>Project URL<input name="url" placeholder="https://xxxx.supabase.co" value="${esc(c.url)}"></label>
+    <label>Anon public key<input name="key" value="${esc(c.key)}"></label></form>
+    <div class="actions"><button class="btn" data-act="saveConn">Connect</button><button class="btn ghost" data-act="demo">Back to demo</button></div><p class="err">${esc(S.error||'')}</p></div></div>`;
+}
+async function startLive(){
+  const {url, key} = liveCfg();
+  if (!url || !key) { S.mode = 'demo'; return refresh(); }
+  if (!window.supabase) { S.error = 'Could not load the Supabase library. Inside Claude only the demo works — host this file to use live data.'; S.mode = 'demo'; return refresh(); }
+  S.sb = window.supabase.createClient(url, key);
+  const { data } = await S.sb.auth.getSession();
+  if (!data.session) { S.mode = 'login'; return render(); }
+  const m = await S.sb.from('managers').select('email').limit(1);
+  if (m.error || !m.data.length) { S.error = 'This account is not listed as a manager.'; await S.sb.auth.signOut(); S.mode = 'login'; return render(); }
+  Object.assign(S, {mode:'live', org:{}, calls:[], staff:[], campaigns:[], followups:[], leads:{}, leadRows:[], error:null});
+  render(); refresh();
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button,[data-staff]'); if (!t) return;
+  if (t.dataset.range) { S.range = t.dataset.range; store.set('ct_range', S.range); S.mode === 'live' ? refresh() : render(); return; }
+  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
+  if (t.dataset.staff && !t.closest('#modal')) { staffDetail(t.dataset.staff); return; }
+  if (t.dataset.code) { showCode(t.dataset.code); return; }
+  if (t.dataset.edit) { editStaff(t.dataset.edit); return; }
+  if (t.dataset.camp) { toggleCampaign(t.dataset.camp); return; }
+  if (t.dataset.copy) { try { await navigator.clipboard.writeText($('#'+t.dataset.copy).textContent); $('#copyMsg').textContent = 'Copied.'; } catch { $('#copyMsg').textContent = 'Select the text and copy it manually.'; } return; }
+  const a = t.dataset.act; if (!a) return;
+  if (a === 'close') closeModal();
+  if (a === 'add') editStaff(null);
+  if (a === 'saveStaff') saveStaff();
+  if (a === 'saveSettings') saveSettings();
+  if (a === 'addCamp') addCampaign();
+  if (a === 'csv') csv();
+  if (a === 'report') reportModal();
+  if (a === 'pdf' || a === 'sharePdf') { t.disabled = true; await doPdf(a === 'sharePdf'); t.disabled = false; }
+  if (a === 'connect') { S.error = null; S.mode = 'connect'; render(); }
+  if (a === 'demo') { Object.assign(S, {error:null, mode:'demo', sb:null, calls:[], staff:[], org:{}, campaigns:[], followups:[], leads:{}, leadRows:[]}); render(); refresh(); }
+  if (a === 'saveConn') { const d = Object.fromEntries(new FormData($('#connForm'))); store.set('ct_url', d.url.trim()); store.set('ct_key', d.key.trim()); Object.assign(S, {error:null, calls:[], staff:[], org:{}}); startLive(); }
+  if (a === 'login') {
+    const d = Object.fromEntries(new FormData($('#loginForm')));
+    const r = await S.sb.auth.signInWithPassword({email: d.email, password: d.password});
+    if (r.error) { $('#loginErr').textContent = r.error.message; return; }
+    S.error = null; startLive();
+  }
+  if (a === 'logout') { await S.sb.auth.signOut(); S.mode = 'login'; render(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+  if (e.key === 'Enter' && e.target.dataset?.staff) staffDetail(e.target.dataset.staff);
+  if (e.key === 'Enter' && e.target.id === 'newCamp') addCampaign();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'teamSel') { S.team = e.target.value; render(); }
+  if (e.target.id === 'campSel') { S.campaign = e.target.value; render(); }
+  if (e.target.id === 'leadBdSel') { S.leadBd = e.target.value; render(); }
+});
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+setInterval(() => { if (S.mode === 'live' && !document.hidden && !$('#modal').classList.contains('open')) refresh(); }, 120000);
+
+startLive();
+}
+</script>
+</body>
+</html>
