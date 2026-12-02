@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CallTrack">
+<meta name="theme-color" content="#0B1F3A">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<title>CallTrack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* CallTrack for iPhone — same system as the dashboard (Stripe DESIGN.md, PUMO navy + vivid gold).
+   Phone numbers live only on this phone; CallTrack receives scrambled numbers, like the Android app. */
+:root{color-scheme:light dark;
+--soft:light-dark(#F6F9FC,#09121F);--card:light-dark(#FFFFFF,#101C30);--ink:light-dark(#0B1F3A,#E8EEF7);--ink2:light-dark(#273951,#C3CEDF);
+--muted:light-dark(#64748D,#97A6BD);--line:light-dark(#E3E8EE,#22344F);--navy:#0B1F3A;--navy2:#16305A;--gold:#FFBF00;
+--good:light-dark(#0E7A44,#3DDC84);--good-bg:light-dark(#E6F6EE,#0F2E22);--warn:light-dark(#A15C00,#FFB547);--warn-bg:light-dark(#FFF4DB,#3A2A07);
+--bad:light-dark(#C62828,#FF7B72);--bad-bg:light-dark(#FDECEC,#3A1515);--track:light-dark(#EDF1F6,#1C2D47);
+--sh2:0 8px 24px rgba(0,55,112,.10),0 2px 6px rgba(0,55,112,.05)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.45 Inter,-apple-system,system-ui,sans-serif;font-feature-settings:"tnum";overscroll-behavior-y:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.hide{display:none!important}
+/* header */
+.top{background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 16px;position:sticky;top:0;z-index:4}
+.top .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{font-weight:600;font-size:15px}.brand i{font-style:normal;color:var(--gold)}
+.who{font-size:13px;color:#B9C6DA}
+.sync{font-size:12px;color:#B9C6DA;display:flex;align-items:center;gap:6px;background:none;border:0;padding:4px 0}
+.sync i{width:8px;height:8px;border-radius:50%;background:#3DDC84}.sync.off i{background:var(--gold)}.sync.err i{background:#FF7B72}
+.today{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.today div{background:var(--navy2);border-radius:10px;padding:8px 10px}
+.today b{display:block;font-size:22px;font-weight:300;letter-spacing:-.02em;line-height:1.1}
+.today span{font-size:11px;color:#B9C6DA}
+.bar{height:4px;background:#22406E;border-radius:99px;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold);border-radius:99px}
+/* list */
+main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
+.search{display:flex;gap:8px;margin-bottom:10px}
+.search input{flex:1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px;margin-bottom:12px}
+.seg button{flex:1;background:none;border:0;border-radius:999px;padding:8px 4px;font-size:14px;color:var(--ink2)}
+.seg button.on{background:var(--ink);color:var(--card);font-weight:500}
+.seg b{font-weight:600;margin-left:4px}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 12px 12px 14px;margin-bottom:8px}
+.lead h3{margin:0;font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lead p{margin:2px 0 0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:8px;align-items:center;grid-row:span 2}
+.callbtn{width:48px;height:48px;border-radius:50%;border:0;background:var(--gold);color:var(--navy);display:grid;place-items:center}
+.wabtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--good);text-decoration:none}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--track);color:var(--ink2);margin-right:6px;vertical-align:1px}
+.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.ok{background:var(--good-bg);color:var(--good)}.chip.gold{background:var(--gold);color:var(--navy)}
+.empty{color:var(--muted);text-align:center;padding:40px 10px}
+.more{display:block;margin:6px auto 0;background:none;border:0;color:var(--ink2);font-weight:500;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px;padding:10px}
+/* bottom bar */
+.dock{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);
+  padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;z-index:5}
+.btn{background:var(--gold);color:var(--navy);border:0;border-radius:999px;padding:12px 16px;font-weight:600;font-size:15px;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn.dark{background:var(--ink);color:var(--card)}
+.btn:disabled{opacity:.5}
+/* pending banner */
+.pending{background:var(--warn-bg);color:var(--ink);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.pending b{font-weight:600}
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(5,12,25,.5);z-index:10;display:none}
+.scrim.open{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;box-shadow:var(--sh2);z-index:11;max-height:92vh;overflow:auto;
+  padding:10px 18px calc(env(safe-area-inset-bottom) + 18px);transform:translateY(105%);transition:transform .25s ease}
+.sheet.open{transform:none}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 12px}
+.sheet h2{font-size:22px;font-weight:300;letter-spacing:-.02em;margin:0 0 4px}
+.sheet .sub{color:var(--muted);font-size:14px;margin:0 0 16px}
+.q{font-size:13px;color:var(--muted);font-weight:500;margin:16px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opts.two{grid-template-columns:1fr 1fr}
+.opt{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 6px;font-size:14px;font-weight:500;min-height:48px}
+.opt.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.opt.on.g{background:var(--good-bg);border-color:var(--good);box-shadow:inset 0 0 0 1px var(--good);color:var(--good)}
+.opt.on.y{background:var(--warn-bg);border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn);color:var(--warn)}
+.opt.on.r{background:var(--bad-bg);border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad);color:var(--bad)}
+.dur{display:flex;align-items:center;gap:8px}
+.dur button{width:56px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.dur input{flex:1;text-align:center;font-size:28px;font-weight:300;border:1px solid var(--line);border-radius:12px;padding:6px;background:var(--soft)}
+.tip{font-size:13px;color:var(--muted);margin-top:8px}
+.field{display:grid;gap:6px;margin-bottom:12px;font-size:13px;color:var(--muted)}
+.field input,.field select{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;color:var(--ink)}
+.actions{display:grid;gap:8px;margin-top:18px}
+.msg{font-size:14px;color:var(--muted);text-align:center;min-height:1.2em;margin-top:8px}.msg.err{color:var(--bad)}.msg.ok{color:var(--good)}
+.list{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.li{display:flex;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line);font-size:14px}.li:last-child{border:0}
+.li small{color:var(--muted)}
+/* setup */
+.setup{min-height:100vh;padding:calc(env(safe-area-inset-top) + 40px) 22px 40px;background:var(--navy);color:#fff}
+.setup h1{font-size:34px;font-weight:300;letter-spacing:-.02em;margin:10px 0 8px}.setup h1 b{font-weight:500}
+.setup p{color:#B9C6DA;font-size:15px}
+.setup textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid #2A4470;background:var(--navy2);color:#fff;padding:12px;font:14px/1.4 ui-monospace,monospace}
+.setup ol{color:#C9D3E3;font-size:15px;padding-left:20px}.setup li{margin:6px 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
+<input type="file" id="csvFile" accept=".csv,.tsv,.txt,text/csv,text/plain" class="hide">
+
+<script>
+{
+const VERSION = 'ios-web-1.0';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+             set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const ICON = {
+  phone: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8z"/></svg>',
+  wa: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"/></svg>'
+};
+
+/* ---------- state ---------- */
+const S = {
+  cfg: LS.get('ct_cfg', null),          // {u,k,c,d}
+  hello: LS.get('ct_hello', null),      // device_hello answer (name, salt, targets, today, campaigns)
+  leads: LS.get('ct_leads', []),        // [{p: digits, n: name, city, src, at}]
+  log: LS.get('ct_log', []),            // [{id,p,n,h,d,t,s,o,c,synced}]
+  pend: LS.get('ct_pend', null),        // call in progress {p,n,tapAt,hiddenAt}
+  view: 'tocall', q: '', limit: 40, syncState: 'ok', syncMsg: '',
+  camp: LS.get('ct_camp', ''),
+};
+const save = () => { LS.set('ct_leads', S.leads); LS.set('ct_log', S.log); LS.set('ct_pend', S.pend); LS.set('ct_hello', S.hello); LS.set('ct_cfg', S.cfg); LS.set('ct_camp', S.camp); };
+
+/* ---------- helpers ---------- */
+const normPhone = raw => { let d = String(raw || '').replace(/^p:/i, '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '60' + d.slice(1); return d; };
+const pretty = d => d.startsWith('60') ? '0' + d.slice(2).replace(/^(\d{2})(\d{3,4})(\d{4})$/, '$1-$2 $3') : '+' + d;
+async function sha32(str){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 32); }
+const fmtDur = s => { s = Math.round(s || 0); const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m/60)}h ${m%60}m` : m ? `${m}m ${s%60}s` : `${s}s`; };
+const mmss = s => `${Math.floor(s/60)}:${String(Math.round(s)%60).padStart(2,'0')}`;
+const parseMmss = v => { const m = String(v).trim().match(/^(\d+)(?::(\d{1,2}))?$/); return m ? (+m[1]) * 60 + (+(m[2] || 0)) : null; };
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m/60)} h ago` : `${Math.round(m/1440)} d ago`; };
+const day = t => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const time = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const OUT = { interested: ['Interested', 'ok'], follow_up: ['Follow up', 'gold'], not_interested: ['Not interested', ''] };
+
+function leadInfo(l){
+  const mine = S.log.filter(x => x.p === l.p);
+  const out = mine.filter(x => x.d === 'outgoing');
+  const short = S.hello?.short_call_sec ?? 10;
+  const tagged = mine.filter(x => x.o).sort((a,b) => b.t - a.t)[0];
+  const last = mine.sort((a,b) => b.t - a.t)[0];
+  return { calls: out.length, answered: mine.filter(x => (x.d === 'outgoing' || x.d === 'incoming') && x.s >= short).length,
+    missed: mine.filter(x => x.d === 'missed').length, last: last?.t || 0, outcome: tagged?.o || null, talk: mine.reduce((a,x) => a + (x.s || 0), 0) };
+}
+
+/* ---------- server ---------- */
+function decodeCode(code){
+  const m = String(code || '').trim().match(/CT1:([A-Za-z0-9_-]+)/);
+  if (!m) throw new Error('That does not look like a CallTrack setup code (it starts with CT1:).');
+  const b = m[1].replace(/-/g, '+').replace(/_/g, '/');
+  const j = JSON.parse(atob(b + '==='.slice((b.length + 3) % 4)));
+  if (!j.u || !j.k || !j.c || !j.d) throw new Error('The setup code is incomplete.');
+  return j;
+}
+async function rpc(fn, body){
+  const r = await fetch(`${S.cfg.u}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: S.cfg.k, Authorization: `Bearer ${S.cfg.k}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch {}
+  if (!r.ok) throw new Error(j?.message || txt || `Error ${r.status}`);
+  return j;
+}
+async function hello(){
+  const j = await rpc('device_hello', { p_staff_code: S.cfg.c, p_device_key: S.cfg.d });
+  S.hello = j; save(); return j;
+}
+let syncing = false;
+async function sync(){
+  if (!S.cfg || syncing) return;
+  syncing = true;
+  try {
+    if (!S.hello?.salt) await hello();
+    for (const x of S.log) if (!x.h) x.h = await sha32(`${S.hello.salt}:${x.p}`);
+    const todo = S.log.filter(x => !x.synced);
+    if (todo.length) {
+      await rpc('sync_calls', { p_staff_code: S.cfg.c, p_device_key: S.cfg.d, p_app_version: VERSION,
+        p_calls: todo.map(x => ({ h: x.h, d: x.d, t: x.t, s: x.s || 0, k: false, o: x.o || '', c: x.c || '' })) });
+      todo.forEach(x => x.synced = true);
+    }
+    await hello();
+    S.syncState = 'ok'; S.syncMsg = `Synced ${time(Date.now())}`;
+  } catch (e) {
+    S.syncState = navigator.onLine === false ? 'off' : 'err';
+    S.syncMsg = navigator.onLine === false ? 'Offline · will send later' : 'Not sent: ' + (e.message || e);
+  }
+  syncing = false; save(); render();
+}
+
+/* ---------- rendering ---------- */
+function render(){
+  const app = $('#app');
+  if (!S.cfg) return renderSetup(app);
+  const h = S.hello || {}, t = h.today || {};
+  const target = h.target_calls || 40;
+  const counts = { tocall: 0, follow: 0, all: S.leads.length };
+  const infos = S.leads.map(l => ({ l, i: leadInfo(l) }));
+  infos.forEach(({ i }) => { if (!i.calls && !i.answered) counts.tocall++; if (i.outcome === 'follow_up') counts.follow++; });
+  const q = S.q.trim().toLowerCase();
+  let rows = infos.filter(({ l, i }) => S.view === 'all' || (S.view === 'tocall' ? (!i.calls && !i.answered) : i.outcome === 'follow_up'))
+    .filter(({ l }) => !q || (l.n || '').toLowerCase().includes(q) || l.p.includes(q.replace(/\D/g, '') || '\u0000'));
+  rows.sort((a, b) => S.view === 'tocall' ? (b.l.at || 0) - (a.l.at || 0) : (S.view === 'follow' ? a.i.last - b.i.last : (b.i.last || b.l.at || 0) - (a.i.last || a.l.at || 0)));
+  const shown = rows.slice(0, S.limit);
+  const pend = S.pend;
+
+  app.innerHTML = `
+  <header class="top">
+    <div class="row"><div><div class="brand">PUMO <i>·</i> CallTrack</div><div class="who">${esc(h.name || '')}${h.team ? ' · ' + esc(h.team) : ''}</div></div>
+      <button class="sync ${S.syncState === 'ok' ? '' : S.syncState}" data-act="sync"><i></i>${esc(S.syncMsg || 'Tap to sync')}</button></div>
+    <div class="today">
+      <div><b>${t.calls ?? 0}</b><span>calls / ${target}</span></div>
+      <div><b>${t.connected ?? 0}</b><span>answered</span></div>
+      <div><b>${t.new ?? 0}</b><span>new</span></div>
+      <div><b>${Math.round((t.talk_sec || 0) / 60)}m</b><span>talk time</span></div>
+    </div>
+    <div class="bar"><i style="width:${Math.min(100, Math.round((t.calls || 0) * 100 / target))}%"></i></div>
+  </header>
+  <main>
+    ${pend ? `<div class="pending"><span>Calling <b>${esc(pend.n || pretty(pend.p))}</b>…</span><span><button class="btn dark" style="min-height:38px;padding:8px 14px" data-act="afterCall">Log it</button></span></div>` : ''}
+    ${S.leads.length ? `
+      <div class="search"><input type="search" id="q" placeholder="Search name or number" value="${esc(S.q)}" autocomplete="off"></div>
+      <div class="seg" role="group" aria-label="Lead filter">
+        <button data-view="tocall" class="${S.view === 'tocall' ? 'on' : ''}">To call<b>${counts.tocall}</b></button>
+        <button data-view="follow" class="${S.view === 'follow' ? 'on' : ''}">Follow up<b>${counts.follow}</b></button>
+        <button data-view="all" class="${S.view === 'all' ? 'on' : ''}">All<b>${counts.all}</b></button>
+      </div>
+      ${shown.map(({ l, i }) => `<div class="lead">
+        <div><h3>${esc(l.n || pretty(l.p))}</h3>
+          <p>${i.outcome ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${l.city ? ' · ' + esc(l.city) : ''}</p></div>
+        <div class="acts"><a class="wabtn" href="https://wa.me/${l.p}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(l.n)}">${ICON.wa}</a>
+          <button class="callbtn" data-call="${l.p}" aria-label="Call ${esc(l.n)}">${ICON.phone}</button></div></div>`).join('') || `<p class="empty">${S.view === 'tocall' ? 'Everyone has been called. Nice work.' : 'Nothing here.'}</p>`}
+      ${rows.length > shown.length ? `<button class="more" data-act="more">Show ${Math.min(40, rows.length - shown.length)} more</button>` : ''}`
+    : `<div class="empty"><h2 style="font-weight:300;font-size:22px;color:var(--ink)">Add your leads</h2>
+        <p>Import the leads file you were sent (CSV), or add a number by hand. Numbers stay on this iPhone.</p>
+        <button class="btn" data-act="import" style="margin-top:8px">Import leads file</button></div>`}
+  </main>
+  <nav class="dock">
+    <button class="btn" data-act="log">+ Log a call</button>
+    <button class="btn ghost" data-act="leadsMenu">Leads</button>
+    <button class="btn ghost" data-act="menu">More</button>
+  </nav>`;
+}
+
+function renderSetup(app){
+  app.innerHTML = `<div class="setup">
+    <div class="brand">PUMO <i>·</i> CallTrack</div>
+    <h1>Set up <b>CallTrack</b> on this iPhone</h1>
+    <p>Paste the setup code you were sent (it starts with <b>CT1:</b>). You only do this once.</p>
+    <textarea id="code" placeholder="CT1:..." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+    <div class="actions"><button class="btn" data-act="connect">Connect</button></div>
+    <p class="msg" id="setupMsg" style="color:#FFC933"></p>
+    <ol><li>After connecting: <b>Share → Add to Home Screen</b> so it opens like an app.</li>
+      <li>Always start calls from CallTrack, so each one is logged.</li>
+      <li>Only scrambled numbers are sent. No calls are recorded.</li></ol>
+  </div>`;
+}
+
+/* ---------- sheets ---------- */
+function openSheet(html){ $('#sheetBody').innerHTML = html; $('#scrim').classList.add('open'); $('#sheet').classList.add('open'); }
+function closeSheet(){ $('#scrim').classList.remove('open'); $('#sheet').classList.remove('open'); }
+const AC = {};          // after-call form state
+
+function afterCallSheet(){
+  const p = S.pend; if (!p) return;
+  const away = p.hiddenAt ? Math.max(0, (p.backAt || Date.now()) - p.hiddenAt) / 1000 : 0;
+  const est = Math.max(0, Math.round((away - 12) / 5) * 5);
+  Object.assign(AC, { ans: null, s: est, o: '' });
+  const camps = S.hello?.campaigns || [];
+  openSheet(`<h2>${esc(p.n || pretty(p.p))}</h2>
+    <p class="sub">${pretty(p.p)} · started ${time(p.tapAt)}${away ? ` · you were away ${fmtDur(away)}` : ''}</p>
+    <div class="q">Did they answer?</div>
+    <div class="opts">
+      <button class="opt" data-ans="yes">Yes, we talked</button>
+      <button class="opt" data-ans="no">No answer</button>
+      <button class="opt" data-ans="none">Didn't call</button>
+    </div>
+    <div id="acMore" class="hide">
+      <div class="q">How long?</div>
+      <div class="dur"><button data-dur="-30">−30s</button><input id="acDur" inputmode="numeric" value="${mmss(est)}" aria-label="Call length, minutes:seconds"><button data-dur="30">+30s</button></div>
+      <p class="tip">Estimated from your time away. For the exact length: Phone → Recents → ⓘ.</p>
+      <div class="q">Outcome</div>
+      <div class="opts">
+        <button class="opt" data-out="interested" data-c="g">Interested</button>
+        <button class="opt" data-out="follow_up" data-c="y">Follow up</button>
+        <button class="opt" data-out="not_interested" data-c="r">Not interested</button>
+      </div>
+    </div>
+    ${camps.length ? `<div class="q">Calling for</div><div class="field" style="margin:0"><select id="acCamp"><option value="">—</option>${camps.map(c => `<option value="${c.id}" ${String(S.camp) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>` : ''}
+    <div class="actions"><button class="btn" data-act="saveAfter" disabled id="acSave">Save</button></div>`);
+}
+
+function logSheet(prefill){
+  Object.assign(AC, { kind: 'out_yes', s: 120, o: '' });
+  const opts = S.leads.slice().sort((a,b) => (a.n || '').localeCompare(b.n || '')).map(l => `<option value="${esc(l.n || pretty(l.p))} · ${pretty(l.p)}"></option>`).join('');
+  const now = new Date(); const local = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  openSheet(`<h2>Log a call</h2><p class="sub">For calls made outside CallTrack, or calls they made to you.</p>
+    <label class="field">Lead or number<input id="lgWho" list="lgList" placeholder="Start typing a name or number" value="${esc(prefill || '')}" autocomplete="off"><datalist id="lgList">${opts}</datalist></label>
+    <div class="q">What happened?</div>
+    <div class="opts two">
+      <button class="opt on" data-kind="out_yes">I called · we talked</button>
+      <button class="opt" data-kind="out_no">I called · no answer</button>
+      <button class="opt" data-kind="in_yes">They called · we talked</button>
+      <button class="opt" data-kind="missed">They called · I missed it</button>
+    </div>
+    <label class="field" style="margin-top:14px">When<input id="lgWhen" type="datetime-local" value="${local}"></label>
+    <div id="lgTalk"><div class="q">How long?</div>
+      <div class="dur"><button data-dur="-30">−30s</button><input id="acDur" inputmode="numeric" value="2:00" aria-label="Call length, minutes:seconds"><button data-dur="30">+30s</button></div>
+      <div class="q">Outcome</div>
+      <div class="opts">
+        <button class="opt" data-out="interested" data-c="g">Interested</button>
+        <button class="opt" data-out="follow_up" data-c="y">Follow up</button>
+        <button class="opt" data-out="not_interested" data-c="r">Not interested</button>
+      </div></div>
+    <div class="actions"><button class="btn" data-act="saveLog">Save</button></div><p class="msg" id="lgMsg"></p>`);
+}
+
+function leadsMenu(){
+  openSheet(`<h2>Leads on this iPhone</h2><p class="sub">${S.leads.length} leads. Numbers are kept only on this phone.</p>
+    <div class="actions" style="margin-top:0">
+      <button class="btn" data-act="import">Import leads file (CSV)</button>
+    </div>
+    <div class="q">Add one lead</div>
+    <label class="field">Name<input id="adName" autocomplete="off"></label>
+    <label class="field">Phone<input id="adPhone" inputmode="tel" placeholder="012-345 6789" autocomplete="off"></label>
+    <div class="actions" style="margin-top:0"><button class="btn ghost" data-act="addLead">Add lead</button></div>
+    <p class="msg" id="ldMsg"></p>
+    ${S.leads.length ? '<div class="actions"><button class="btn ghost" data-act="clearLeads" style="color:var(--bad)">Remove all leads from this iPhone</button></div>' : ''}`);
+}
+
+function menuSheet(){
+  const today = new Date().toDateString();
+  const mine = S.log.filter(x => new Date(x.t).toDateString() === today).sort((a,b) => b.t - a.t);
+  const dir = { outgoing: 'Out', incoming: 'In', missed: 'Missed' };
+  const unsent = S.log.filter(x => !x.synced).length;
+  openSheet(`<h2>Today</h2><p class="sub">${mine.length} call${mine.length === 1 ? '' : 's'} logged on this iPhone${unsent ? ` · ${unsent} waiting to send` : ''}.</p>
+    ${mine.length ? `<div class="list">${mine.map(x => `<div class="li"><span>${esc(x.n || pretty(x.p))}<br><small>${time(x.t)} · ${dir[x.d]}${x.o ? ' · ' + OUT[x.o][0] : ''}${x.synced ? '' : ' · not sent'}</small></span><span>${x.s ? fmtDur(x.s) : '—'}</span></div>`).join('')}</div>` : ''}
+    <div class="actions">
+      <button class="btn" data-act="sync">Sync now</button>
+      <button class="btn ghost" data-act="forget">Disconnect this iPhone</button>
+    </div>
+    <p class="msg">${esc(S.syncMsg)}</p>
+    <p class="tip" style="text-align:center">CallTrack for iPhone ${VERSION} · metadata only, no recordings</p>`);
+}
+
+/* ---------- actions ---------- */
+function startCall(p){
+  const l = S.leads.find(x => x.p === p);
+  S.pend = { p, n: l?.n || '', tapAt: Date.now(), hiddenAt: null, backAt: null };
+  save(); render();
+  if (!window.CT_TEST) location.href = 'tel:+' + p;
+}
+function addLog(e){
+  const l = S.leads.find(x => x.p === e.p);
+  S.log.push({ id: Date.now() + Math.random().toString(16).slice(2, 6), n: l?.n || e.n || '', synced: false, ...e });
+  if (S.log.length > 3000) S.log = S.log.slice(-3000);
+  save(); render(); sync();
+}
+function mergeLeads(list){
+  let added = 0, updated = 0;
+  const by = new Map(S.leads.map(l => [l.p, l]));
+  list.forEach(x => {
+    if (!x.p || x.p.length < 8) return;
+    const o = by.get(x.p);
+    if (o) { o.n = o.n || x.n; o.city = o.city || x.city; o.at = o.at || x.at; o.src = o.src || x.src; updated++; }
+    else { const n = { p: x.p, n: x.n || '', city: x.city || '', src: x.src || '', at: x.at || Date.now() }; S.leads.push(n); by.set(x.p, n); added++; }
+  });
+  save(); return { added, updated };
+}
+function parseDelimited(text){
+  const first = text.split(/\r?\n/, 1)[0];
+  const cnt = ch => (first.match(new RegExp(ch === '\t' ? '\t' : '\\' + ch, 'g')) || []).length;
+  const delim = cnt('\t') > cnt(',') ? '\t' : cnt(';') > cnt(',') ? ';' : ',';
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i+1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === delim) { row.push(f); f = ''; }
+    else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; }
+    else if (c !== '\r') f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => String(x).trim()));
+}
+async function importFile(file){
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let text = buf[0] === 0xFF && buf[1] === 0xFE ? new TextDecoder('utf-16le').decode(buf) : buf[0] === 0xFE && buf[1] === 0xFF ? new TextDecoder('utf-16be').decode(buf) : new TextDecoder().decode(buf);
+  text = text.replace(/^\uFEFF/, '');
+  const rows = parseDelimited(text);
+  if (rows.length < 2) throw new Error('That file has no rows.');
+  const head = rows[0].map(h => String(h).trim());
+  const find = res => { for (const re of res) { const i = head.findIndex(h => re.test(h)); if (i >= 0) return i; } return -1; };
+  const ip = find([/^phone_number$/i, /^phone$/i, /^mobile$/i, /phone|mobile|whatsapp|handphone|contact.?no|^tel/i]);
+  if (ip < 0) throw new Error('No phone column found. Name a column "phone".');
+  const iname = find([/^full_name$/i, /^name$/i, /full.?name|^nama|lead.?name|customer/i]);
+  const icity = find([/^city$/i, /city|location|town/i]);
+  const idate = find([/^created_time$/i, /^created/i, /^date$/i, /received|lead.?date|registered|timestamp|date/i]);
+  const isrc = find([/^source$/i, /^platform$/i, /source|platform/i]);
+  const list = rows.slice(1).map(r => {
+    const d = Date.parse(String(r[idate] || '').replace(' ', 'T'));
+    return { p: normPhone(r[ip]), n: iname >= 0 ? String(r[iname] || '').trim() : '', city: icity >= 0 ? String(r[icity] || '').trim() : '', src: isrc >= 0 ? String(r[isrc] || '').trim() : '', at: isNaN(d) ? null : d };
+  });
+  return mergeLeads(list);
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button,[data-call]'); if (!t) { if (e.target.id === 'scrim') closeSheet(); return; }
+  if (t.dataset.call) return startCall(t.dataset.call);
+  if (t.dataset.view) { S.view = t.dataset.view; S.limit = 40; render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.ans) {
+    AC.ans = t.dataset.ans;
+    document.querySelectorAll('[data-ans]').forEach(b => b.classList.toggle('on', b === t));
+    $('#acMore').classList.toggle('hide', AC.ans !== 'yes');
+    $('#acSave').disabled = false; return;
+  }
+  if (t.dataset.kind) {
+    AC.kind = t.dataset.kind;
+    document.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b === t));
+    $('#lgTalk').classList.toggle('hide', !/yes$/.test(AC.kind)); return;
+  }
+  if (t.dataset.out) {
+    AC.o = AC.o === t.dataset.out ? '' : t.dataset.out;
+    document.querySelectorAll('[data-out]').forEach(b => { const on = b.dataset.out === AC.o; b.classList.toggle('on', on); b.classList.toggle(b.dataset.c, on); });
+    return;
+  }
+  if (t.dataset.dur) { const inp = $('#acDur'); const v = Math.max(0, (parseMmss(inp.value) ?? 0) + Number(t.dataset.dur)); inp.value = mmss(v); return; }
+  const a = t.dataset.act; if (!a) return;
+  if (a === 'connect') {
+    const msg = $('#setupMsg');
+    try {
+      const j = decodeCode($('#code').value);
+      S.cfg = j; msg.textContent = 'Connecting…';
+      await hello(); save(); S.syncMsg = 'Connected'; render(); sync();
+    } catch (err) { S.cfg = null; msg.textContent = err.message === 'Invalid or deactivated setup code' ? 'That code is not active. Ask your manager for a new one.' : err.message; }
+  }
+  if (a === 'sync') { S.syncMsg = 'Syncing…'; render(); await sync(); if ($('#sheet').classList.contains('open')) menuSheet(); }
+  if (a === 'more') { S.limit += 40; render(); }
+  if (a === 'afterCall') afterCallSheet();
+  if (a === 'saveAfter') {
+    const p = S.pend; if (!p) return closeSheet();
+    const camp = $('#acCamp')?.value || ''; if (camp) S.camp = camp;
+    if (AC.ans !== 'none') {
+      const s = AC.ans === 'yes' ? Math.max(S.hello?.short_call_sec ?? 10, parseMmss($('#acDur').value) ?? AC.s) : 0;
+      addLog({ p: p.p, d: 'outgoing', t: p.tapAt, s, o: AC.ans === 'yes' ? AC.o : '', c: camp });
+    }
+    S.pend = null; save(); closeSheet(); render();
+  }
+  if (a === 'log') logSheet();
+  if (a === 'saveLog') {
+    const raw = $('#lgWho').value.trim(), msg = $('#lgMsg');
+    const fromList = raw.match(/·\s*([+\d][\d\s-]+)$/);
+    const p = normPhone(fromList ? fromList[1] : raw);
+    if (p.length < 8) { msg.className = 'msg err'; msg.textContent = 'Pick a lead from the list or type a phone number.'; return; }
+    const when = Date.parse($('#lgWhen').value); const tt = isNaN(when) ? Date.now() : when;
+    const talk = /yes$/.test(AC.kind);
+    const s = talk ? Math.max(S.hello?.short_call_sec ?? 10, parseMmss($('#acDur').value) ?? 0) : 0;
+    const d = AC.kind.startsWith('out') ? 'outgoing' : AC.kind === 'in_yes' ? 'incoming' : 'missed';
+    const name = fromList ? raw.replace(/\s*·\s*[+\d][\d\s-]+$/, '') : '';
+    addLog({ p, n: name, d, t: tt, s, o: talk ? AC.o : '', c: S.camp || '' });
+    closeSheet();
+  }
+  if (a === 'leadsMenu') leadsMenu();
+  if (a === 'import') $('#csvFile').click();
+  if (a === 'addLead') {
+    const p = normPhone($('#adPhone').value), n = $('#adName').value.trim(), msg = $('#ldMsg');
+    if (p.length < 8) { msg.className = 'msg err'; msg.textContent = 'Enter a valid phone number.'; return; }
+    const r = mergeLeads([{ p, n, at: Date.now(), src: 'Added on iPhone' }]);
+    msg.className = 'msg ok'; msg.textContent = r.added ? `Added ${n || pretty(p)}.` : 'Already in your list.';
+    $('#adName').value = ''; $('#adPhone').value = ''; render();
+  }
+  if (a === 'clearLeads') { if (t.dataset.sure) { S.leads = []; save(); closeSheet(); render(); } else { t.dataset.sure = '1'; t.textContent = 'Tap again to remove all leads'; } }
+  if (a === 'menu') menuSheet();
+  if (a === 'forget') {
+    if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = S.log.some(x => !x.synced) ? 'Some calls are not sent yet. Tap again to disconnect anyway' : 'Tap again to disconnect'; return; }
+    S.cfg = null; S.hello = null; save(); closeSheet(); render();
+  }
+});
+document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; S.limit = 40; const pos = e.target.selectionStart; render(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+$('#csvFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const r = await importFile(f); closeSheet(); render(); openSheet(`<h2>Imported</h2><p class="sub">${r.added} new lead${r.added === 1 ? '' : 's'} added${r.updated ? `, ${r.updated} already in your list` : ''}.</p><div class="actions"><button class="btn" data-act="close">Done</button></div>`); }
+  catch (err) { openSheet(`<h2>Couldn't import</h2><p class="sub">${esc(err.message)}</p>`); }
+});
+document.addEventListener('click', e => { if (e.target.closest('[data-act="close"]')) closeSheet(); });
+$('#scrim').addEventListener('click', closeSheet);
+
+/* the call screen hides this page; when we come back, ask how it went */
+document.addEventListener('visibilitychange', () => {
+  if (!S.pend) { if (!document.hidden) sync(); return; }
+  if (document.hidden) { if (!S.pend.hiddenAt) { S.pend.hiddenAt = Date.now(); save(); } }
+  else if (S.pend.hiddenAt) { S.pend.backAt = Date.now(); save(); render(); afterCallSheet(); }
+});
+window.addEventListener('online', sync);
+
+render();
+if (S.cfg) {
+  if (S.pend && S.pend.hiddenAt) { S.pend.backAt = S.pend.backAt || Date.now(); afterCallSheet(); }
+  sync();
+}
+setInterval(() => { if (S.cfg && !document.hidden && S.log.some(x => !x.synced)) sync(); }, 60000);
+}
+</script>
+</body>
+</html>
