@@ -317,7 +317,7 @@ function demoData(){
     leads[h] = { number_hash: h, name: `${first[i % first.length]} ${last[(i*7) % last.length]}`, courses: course, city: cities[(i*3) % cities.length],
       assigned_bd: i % 3 === 0 ? 'TSH' : i % 3 === 1 ? 'YM' : '', lead_created_at: new Date(created).toISOString(), phone_last4: String(1000 + (i*7919) % 9000),
       campaign: `${course} · Lead form ${i % 4 === 0 ? 'Oct' : 'Nov'}`, adset: adsets[i % 3], ad: ads[(i*2) % 3], form_name: `${course} enquiry form`,
-      platform: i % 5 < 3 ? 'ig' : 'fb', is_organic: false, source: i % 11 === 0 ? 'upload' : 'sheet', upload_batch: i % 11 === 0 ? 'meta_leads_export_nov.csv · 28 Nov 2026, 10:15' : null }; });
+      platform: i % 5 < 3 ? 'ig' : 'fb', is_organic: false, crm_owner: i % 4 === 0 ? 'Shri Shanjai (LDesk)' : null, crm_stage: i % 4 === 0 ? 'Untouched' : null, source: i % 11 === 0 ? 'upload' : 'sheet', upload_batch: i % 11 === 0 ? 'meta_leads_export_nov.csv · 28 Nov 2026, 10:15' : null }; });
   return {org, staff, campaigns, calls: enriched, followups: openFollowups(enriched, org), leads, leadRows: leadStatusFromCalls(leads, enriched, org)};
 }
 /* demo only — the live database computes these */
@@ -792,7 +792,7 @@ function fuTab(){
 /* =====================================================================
    LEAD REPORT — per-lead calling activity for the marketing team
    ===================================================================== */
-const LR_DEFAULT = { from: '', to: '', course: 'all', campaign: 'all', platform: 'all', bd: 'all', source: 'all', status: 'all', issue: '', group: 'campaign', q: '', sort: 'lead_created_at', dir: -1, page: 0 };
+const LR_DEFAULT = { from: '', to: '', course: 'all', campaign: 'all', platform: 'all', bd: 'all', source: 'all', crm: 'all', status: 'all', issue: '', group: 'campaign', q: '', sort: 'lead_created_at', dir: -1, page: 0 };
 const LR = { ...LR_DEFAULT };
 const PLATFORM = { fb: 'Facebook', ig: 'Instagram', an: 'Audience Network', msg: 'Messenger' };
 const STATUS_ORDER = ['Not contacted', 'Unreachable', 'Reached', 'Follow up', 'Interested', 'Not interested'];
@@ -835,6 +835,7 @@ function leadFiltered(){
     (LR.platform === 'all' || (l.platform || '—') === LR.platform) &&
     (LR.bd === 'all' || (l.assigned_bd || '—') === LR.bd) &&
     (LR.source === 'all' || (l.source || 'sheet') === LR.source) &&
+    (LR.crm === 'all' || (LR.crm === 'mine' ? !!l.crm_owner : !l.crm_owner)) &&
     (LR.status === 'all' || l.status === LR.status) &&
     (!iss || iss.test(l)) &&
     (!q || (l.name || '').toLowerCase().includes(q) || (l.phone_last4 || '').includes(q) || (l.campaign || '').toLowerCase().includes(q)));
@@ -855,11 +856,12 @@ function leadStats(L){
     attemptsPerTouched: touched.length ? touched.reduce((a,l) => a + (l.calls||0), 0) / touched.length : 0,
   };
 }
-const GROUPS = { campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', course: 'Course', platform: 'Platform', week: 'Lead week', city: 'City', form_name: 'Lead form', assigned_bd: 'Assigned BD' };
+const GROUPS = { crm_owner: 'LDesk owner', campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', course: 'Course', platform: 'Platform', week: 'Lead week', city: 'City', form_name: 'Lead form', assigned_bd: 'Assigned BD' };
 function groupKeys(l, g){
   if (g === 'course') return l.courseList.length ? l.courseList : ['—'];
   if (g === 'platform') return [PLATFORM[l.platform] || l.platform || '—'];
   if (g === 'week') return [l.week ? 'Week of ' + fmtDay(l.week) : 'No date'];
+  if (g === 'crm_owner') return [l.crm_owner || 'Not in my LDesk list'];
   if (g === 'assigned_bd') return [l.assigned_bd ? `${bdName(l.assigned_bd)} (${l.assigned_bd})` : 'Unassigned'];
   return [l[g] || '—'];
 }
@@ -993,6 +995,7 @@ function leadsTab(){
     <div class="toolbar">
       <input type="search" data-lrf="q" placeholder="Search name or last 4 digits" value="${esc(LR.q)}" aria-label="Search leads">
       <select data-lrf="status" aria-label="Status">${opts(STATUS_ORDER, LR.status, 'Any status')}</select>
+      ${all.some(l => l.crm_owner) ? `<select data-lrf="crm" aria-label="LDesk"><option value="all" ${LR.crm === 'all' ? 'selected' : ''}>All leads</option><option value="mine" ${LR.crm === 'mine' ? 'selected' : ''}>My LDesk leads (${all.filter(l => l.crm_owner).length})</option><option value="other" ${LR.crm === 'other' ? 'selected' : ''}>Not in my LDesk list</option></select>` : ''}
       <select data-lrf="issue" aria-label="Problem"><option value="">Any problem</option>${Object.entries(ISSUES).map(([k, x]) => `<option value="${k}" ${LR.issue === k ? 'selected' : ''}>${x.label}</option>`).join('')}</select>
       ${filterOn ? '<button class="btn ghost sm" data-act="lrReset">Clear filters</button>' : ''}
       <details class="more" ${moreOn ? 'open' : ''}><summary>More filters</summary><div class="filters">
@@ -1029,7 +1032,7 @@ function leadDetail(h){
     <div class="kv">${kv('Came in', l.created ? `${fmtDay(l.created)} ${fmtTime(l.created)}` : '—')}${kv('First call after', fmtH(l.speedH))}${kv('Our calls', `${l.calls || 0} (${l.out_answered || 0} answered)`)}
       ${kv('Their calls', `${l.inbound || 0}${l.missed ? ` (${l.missed} missed)` : ''}`)}${kv('Total talk', l.talk_sec ? fmtDur(l.talk_sec) : '—')}${kv('Last contact', dt(l.last_at))}
       ${kv('Called by', esc(l.callers || '—'))}${kv('Assigned BD', l.assigned_bd ? esc(bdName(l.assigned_bd)) : '—')}${kv('Platform', esc(PLATFORM[l.platform] || l.platform || '—'))}
-      ${kv('Ad set', esc(l.adset || '—'))}${kv('Ad', esc(l.ad || '—'))}${kv('Source', l.source === 'upload' ? 'CSV upload' : 'Google Sheet')}</div>
+      ${kv('Ad set', esc(l.adset || '—'))}${kv('Ad', esc(l.ad || '—'))}${kv('Source', l.source === 'upload' ? 'CSV upload' : 'Google Sheet')}${l.crm_owner ? kv('In LDesk', esc(l.crm_owner + (l.crm_stage ? ' · ' + l.crm_stage : ''))) : ''}</div>
     ${cs.length ? `<h3 style="margin-top:18px">Calls</h3><div class="scroll" style="max-height:40vh"><table><thead><tr><th>When</th><th>Type</th><th>Staff</th><th class="n">Length</th><th>Outcome</th></tr></thead><tbody>
       ${cs.map(c => `<tr><td>${fmtDay(T(c))} ${fmtTime(T(c))}</td><td>${dirTxt[c.direction] || c.direction}</td><td>${esc(c.staff_name || '')}</td><td class="n">${c.duration_sec ? fmtDur(c.duration_sec) : '—'}</td><td>${oc[c.outcome] || ''}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="hint" style="margin-top:14px">Call-by-call history shows here for calls in the period loaded on the dashboard.</p>'}`);
@@ -1184,6 +1187,7 @@ function filterLabel(){
   if (LR.platform !== 'all') p.push('Platform: ' + (PLATFORM[LR.platform] || LR.platform));
   if (LR.bd !== 'all') p.push('BD: ' + LR.bd);
   if (LR.status !== 'all') p.push('Status: ' + LR.status);
+  if (LR.crm !== 'all') p.push(LR.crm === 'mine' ? 'My LDesk leads' : 'Not in my LDesk list');
   if (LR.source !== 'all') p.push(LR.source === 'sheet' ? 'Google Sheet leads' : 'Uploaded leads');
   return p.join(' · ') || 'All leads';
 }
