@@ -5,117 +5,164 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PUMO CallTrack</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 <style>
-/* VOICE: a sales-floor scoreboard — calm, exact, readable from across the room
-   IDEA: the shift board a team lead pins up: who's on pace, who needs a nudge
-   PICTURE: the live leaderboard with target bars, beside an hour-by-hour call histogram
-   COLOUR and TYPE: PUMO navy field + vivid gold; Plus Jakarta Sans, tabular numbers
-   LAYOUT: navy header band with KPIs and report button, then tabbed boards */
+/* VOICE: a calm management console that says what is weak and what to do next
+   SYSTEM: borrowed from the Stripe DESIGN.md (VoltAgent library): soft canvas, white cards on hairlines,
+           thin large numerals with tight tracking, tabular figures, pill buttons, one accent colour
+   BRAND: PUMO navy ink + vivid gold as the only accent; red / amber / green only for status */
 :root{color-scheme:light dark;
---bg:light-dark(#F4F6FA,#0A1424);--card:light-dark(#FFFFFF,#111F36);--ink:light-dark(#0B1F3A,#E8EEF7);
---muted:light-dark(#5B6B82,#97A6BD);--line:light-dark(#E2E7EF,#22344F);--navy:#0B1F3A;--navy2:#16305A;
---gold:#FFBF00;--gold-ink:light-dark(#7A5800,#FFBF00);--good:light-dark(#0F8A4B,#3DDC84);--bad:light-dark(#C62828,#FF7B72);--track:light-dark(#E8EDF4,#1C2D47);--rep:light-dark(#16305A,#3B5A8C)}
+--soft:light-dark(#F6F9FC,#09121F);--card:light-dark(#FFFFFF,#101C30);--ink:light-dark(#0B1F3A,#E8EEF7);--ink2:light-dark(#273951,#C3CEDF);
+--muted:light-dark(#64748D,#97A6BD);--line:light-dark(#E3E8EE,#22344F);--line2:light-dark(#C5CEDA,#3A4D6B);--navy:#0B1F3A;--navy2:#16305A;
+--gold:#FFBF00;--gold-ink:light-dark(#8A6400,#FFC933);--fill:light-dark(#16305A,#9DB0CB);
+--good:light-dark(#0E7A44,#3DDC84);--good-bg:light-dark(#E6F6EE,#0F2E22);--warn:light-dark(#A15C00,#FFB547);--warn-bg:light-dark(#FFF4DB,#3A2A07);
+--bad:light-dark(#C62828,#FF7B72);--bad-bg:light-dark(#FDECEC,#3A1515);--track:light-dark(#EDF1F6,#1C2D47);--rep:light-dark(#9DB0CB,#4A6894);
+--sh1:0 1px 3px rgba(0,55,112,.08);--sh2:0 8px 24px rgba(0,55,112,.08),0 2px 6px rgba(0,55,112,.04)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
-button,input,select{font:inherit}
-.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-header.band{background:var(--navy);color:#fff;padding-bottom:0}
-.top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
-.brand{font-weight:800;color:var(--gold);font-size:14px;letter-spacing:.02em}
-h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:6px 0 4px;text-wrap:balance;font-weight:800}
-.sub{color:#B9C6DA;font-size:15px}
-.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
-.seg{display:flex;flex-wrap:wrap;background:var(--navy2);border-radius:12px;padding:4px;gap:2px}
-.seg button{background:none;border:0;color:#C9D3E3;padding:8px 12px;border-radius:9px;cursor:pointer;min-height:40px;font-weight:600;font-size:14px}
-.seg button.on{background:var(--gold);color:var(--navy)}
-select,input{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;font-size:16px}
-header select{background:var(--navy2);color:#fff;border-color:#2A4470;max-width:220px}
-.btn{background:var(--gold);color:var(--navy);border:0;border-radius:10px;padding:10px 16px;min-height:44px;font-weight:700;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
-.btn.ghost{background:transparent;color:inherit;border:1px solid currentColor}
-.btn.sm{min-height:38px;padding:6px 12px;font-size:14px}
+body{margin:0;background:var(--soft);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,sans-serif;font-feature-settings:"tnum","cv11";overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(3vw,16px)}
+/* nav */
+.nav{background:var(--navy);color:#fff;position:sticky;top:0;z-index:5}
+.nav .wrap{display:flex;align-items:center;gap:16px 24px;min-height:56px}
+.brand{font-weight:600;font-size:14px;white-space:nowrap;color:#fff}.brand i{font-style:normal;color:var(--gold)}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
+.tabs button{flex:none;background:none;border:0;color:#B9C6DA;padding:0 12px;height:56px;border-bottom:2px solid transparent;cursor:pointer;font-weight:500;font-size:14px;white-space:nowrap}
+.tabs button:hover{color:#fff}.tabs button.on{color:#fff;border-color:var(--gold)}
+.tabs .count{display:inline-block;min-width:20px;background:var(--gold);color:var(--navy);border-radius:999px;font-size:11px;font-weight:600;padding:1px 6px;margin-left:6px;text-align:center}
+.nav .btn.ghost{background:transparent;color:#fff;border-color:#2A4470}
+@media(max-width:700px){.nav .wrap{flex-wrap:wrap;gap:0 12px;padding-top:10px}.brand{flex:1}.tabs{order:3;flex-basis:100%}.tabs button{height:46px}}
+/* page header */
+.phead{padding:32px 0 22px;display:flex;flex-wrap:wrap;gap:16px 24px;align-items:flex-end;justify-content:space-between}
+.eyebrow{font-size:13px;color:var(--muted);font-weight:500}
+h1{font-size:clamp(28px,3.6vw,40px);font-weight:300;letter-spacing:-.025em;line-height:1.12;margin:4px 0 8px;text-wrap:balance}
+h1 b{font-weight:500}
+.sub{color:var(--muted);font-size:14px;max-width:70ch}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg button{background:none;border:0;color:var(--ink2);padding:5px 14px;border-radius:999px;cursor:pointer;min-height:34px;font-size:14px}
+.seg button:hover{background:var(--track)}
+.seg button.on{background:var(--ink);color:var(--card)}
+.subnav{margin-bottom:16px}
+select,input{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 12px;min-height:40px;font-size:14px}
+input[type=search]{min-width:240px}
+.btn{background:var(--gold);color:var(--navy);border:0;border-radius:999px;padding:8px 18px;min-height:40px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{filter:brightness(1.04)}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn.ghost:hover{border-color:var(--line2);filter:none}
+.btn.sm{min-height:32px;padding:4px 12px;font-size:13px}
+.btn.link{background:none;border:0;color:var(--ink);padding:0;min-height:0;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--gold);text-decoration-thickness:2px}
 .btn:disabled{opacity:.5;cursor:wait}
-.btn:focus-visible,.seg button:focus-visible,select:focus-visible,input:focus-visible,tr:focus-visible,.tabs button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:22px}
-.kpi{background:var(--navy2);border-radius:14px;padding:14px 16px}
-.kpi b{display:block;font-size:clamp(24px,2.5vw,34px);line-height:1.1;font-weight:800;white-space:nowrap}
-.kpi span{color:#B9C6DA;font-size:13px}
-.kpi.gold b{color:var(--gold)}
-.kpi small{display:block;color:#8FA2C0;font-size:13px;margin-top:2px}
-.tabs{display:flex;gap:2px;margin-top:18px;flex-wrap:wrap}
-.tabs button{background:none;border:0;color:#C9D3E3;padding:10px 12px;min-height:46px;border-bottom:3px solid transparent;cursor:pointer;font-weight:700}
-.tabs button.on{color:#fff;border-color:var(--gold)}
-.tabs .count{background:var(--gold);color:var(--navy);border-radius:10px;font-size:12px;padding:1px 7px;margin-left:4px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
-.card+.card,.grid2+.card,.card+.grid2,.grid2+.grid2{margin-top:16px}
-.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
-.grid2.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-@media(max-width:900px){.grid2,.grid2.even{grid-template-columns:minmax(0,1fr)}}
-h2{font-size:20px;margin:0 0 4px;line-height:1.2}
-.hint{color:var(--muted);font-size:14px;margin:0 0 12px}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th{text-align:left;color:var(--muted);font-weight:600;font-size:13px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
-td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+:is(.btn,.seg button,select,input,tr,.tabs button,.slegend button,summary):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+/* layout */
+.main{padding-bottom:24px}.main>*+*{margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px;box-shadow:var(--sh1)}
+@media(max-width:600px){.card{padding:18px 16px}}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:18px;font-weight:500;letter-spacing:-.01em;margin:0 0 4px;line-height:1.3}
+h3{font-size:15px;font-weight:600;margin:0 0 2px}
+.hint{color:var(--muted);font-size:14px;margin:0 0 16px}
+.sechead{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between;margin-bottom:16px}.sechead .hint{margin:0}
+.inline{font-size:13px;color:var(--muted);display:inline-flex;gap:8px;align-items:center}
+/* KPI strip */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh1);overflow:hidden}
+.kpi{padding:18px 20px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 -1px -1px 0}
+.kpi span{font-size:13px;color:var(--muted);display:flex;gap:7px;align-items:center}
+.kpi b{display:block;font-size:30px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:6px 0 2px;white-space:nowrap}
+.kpi small{font-size:13px;color:var(--muted)}
+.sdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}.sdot.bad{background:var(--bad)}.sdot.warn{background:var(--warn)}.sdot.good{background:var(--good)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:20px;margin-bottom:22px}
+.stat span{font-size:13px;color:var(--muted);display:block}
+.stat b{display:block;font-size:30px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:4px 0 2px}
+.stat small{font-size:13px;color:var(--muted)}
+/* weak points */
+.issues{display:grid;gap:10px}
+.issue{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:0 16px;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.issue::before{content:"";background:var(--warn)}.issue.high::before{background:var(--bad)}.issue.good::before{background:var(--good)}.issue.tip::before{background:var(--rep)}
+.issue .body{padding:14px 0}
+.issue p{margin:0;color:var(--ink2);font-size:14px}
+.issue .todo{margin-top:6px;font-size:14px;color:var(--ink2)}.todo b{color:var(--ink);font-weight:600}
+.issue .num{padding:14px 16px 14px 0;display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:8px}
+.issue .num b{font-size:26px;font-weight:300;letter-spacing:-.02em;line-height:1;white-space:nowrap}
+.tag{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn);white-space:nowrap}
+.tag.high{background:var(--bad-bg);color:var(--bad)}.tag.good{background:var(--good-bg);color:var(--good)}.tag.tip{background:var(--track);color:var(--ink2)}
+@media(max-width:600px){.issue{grid-template-columns:4px minmax(0,1fr)}.issue .num{grid-column:2;flex-direction:row;align-items:center;justify-content:flex-start;padding:0 16px 14px 0}}
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted);font-weight:500;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
 td.n,th.n{text-align:right;white-space:nowrap}
-tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--track)}
-.who b{display:block;font-weight:700;white-space:nowrap}.who small{color:var(--muted);font-size:13px}
-.bar{height:8px;background:var(--track);border-radius:4px;overflow:hidden;min-width:70px}
-.bar i{display:block;height:100%;background:var(--gold);border-radius:4px}
-.bar.low i{background:var(--bad)}
-.pace{font-size:13px;color:var(--muted);white-space:nowrap}
-.chip{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--track);white-space:nowrap}
-.chip.new{background:var(--gold);color:var(--navy)}.chip.bad{background:var(--bad);color:#fff}.chip.ok{background:var(--good);color:#fff}
-.up{color:var(--good);font-weight:700;white-space:nowrap}.down{color:var(--bad);font-weight:700;white-space:nowrap}.flat{color:var(--muted);white-space:nowrap}
-.alerts{list-style:none;margin:0;padding:0;columns:2 380px;column-gap:32px}
-.alerts li{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px;break-inside:avoid}
-.dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:7px;background:var(--bad)}.dot.w{background:var(--gold)}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}
+.who b{display:block;font-weight:500;white-space:nowrap}.who small{color:var(--muted);font-size:12px}
+td.name b{font-weight:500}td.camp small{color:var(--ink2);font-size:13px;display:block;max-width:260px}
+.bar{height:6px;background:var(--track);border-radius:999px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:var(--fill);border-radius:999px}
+.bar.low i{background:var(--bad)}.bar.good i{background:var(--good)}
+.pace{font-size:12px;color:var(--muted);white-space:nowrap}
+.chip{display:inline-block;font-size:12px;font-weight:500;padding:2px 9px;border-radius:999px;background:var(--track);color:var(--ink2);white-space:nowrap}
+.chip.new{background:var(--warn-bg);color:var(--warn)}.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.ok{background:var(--good-bg);color:var(--good)}.chip.gold{background:var(--gold);color:var(--navy)}
+.up{color:var(--good);font-weight:600;white-space:nowrap}.down{color:var(--bad);font-weight:600;white-space:nowrap}.flat{color:var(--muted);white-space:nowrap}
+/* lead status bar */
+.sbar{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--track);gap:2px;margin-bottom:12px}
+.sbar i{display:block;height:100%;min-width:3px}
+.slegend{display:flex;flex-wrap:wrap;gap:6px}
+.slegend button{display:inline-flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;min-height:32px;color:var(--ink2)}
+.slegend button:hover{border-color:var(--line2)}.slegend button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.slegend i{width:8px;height:8px;border-radius:50%}.slegend b{font-weight:600;color:var(--ink)}
+/* lead list */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+details.more{flex-basis:100%}
+details.more summary{cursor:pointer;font-size:14px;color:var(--ink2);font-weight:500;padding:4px 0;width:max-content}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:10px 0 4px}
+.filters label{font-size:12px;color:var(--muted);display:grid;gap:4px}
+.sortbtn{background:none;border:0;color:inherit;font:inherit;font-weight:500;cursor:pointer;padding:0;white-space:nowrap}
+.pager{display:flex;gap:10px;align-items:center;margin-top:14px}
+details.card>summary{cursor:pointer;list-style:none}details.card>summary::-webkit-details-marker{display:none}
+details.card>summary h2{display:inline}details.card>summary::after{content:" ▸";color:var(--muted)}details.card[open]>summary::after{content:" ▾"}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:14px 0}
+.kv div{background:var(--soft);border-radius:8px;padding:10px 12px}.kv span{font-size:12px;color:var(--muted);display:block}.kv b{font-weight:500}
+/* charts */
 .hours{display:flex;align-items:stretch;gap:6px;height:220px;padding-top:6px}
 .hours .col{flex:1;display:flex;flex-direction:column;height:100%}
 .hours .col .st{flex:1;display:flex;flex-direction:column;justify-content:flex-end;position:relative}
-.hours .col i{display:block;border-radius:4px 4px 0 0}
-.hours .col i.r{background:var(--rep);border-radius:0}.hours .col i.nw{background:var(--gold)}
+.hours .col i{display:block;border-radius:3px 3px 0 0}
+.hours .col i.r{background:var(--rep)}.hours .col i.nw{background:var(--gold)}
 .hours .col u{position:absolute;left:-3px;right:-3px;border-top:2px dashed var(--bad)}
 .hours .col em{font-style:normal;font-size:12px;color:var(--muted);text-align:center;margin-top:4px}
-.hours .col b{font-size:12px;text-align:center;font-weight:600;min-height:18px}
-.legend{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.hours .col b{font-size:12px;text-align:center;font-weight:500;min-height:18px}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
-.outc .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.outc .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:10px;align-items:center;margin:10px 0;font-size:14px}
 .outc .row span:last-child{text-align:right}
-.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
 @media(max-width:900px){.badges{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.badges{grid-template-columns:minmax(0,1fr)}}
-.badge{background:var(--navy);color:#fff;border-radius:14px;padding:14px 16px;border-top:4px solid var(--gold)}
-.badge span{color:var(--gold);font-size:13px;font-weight:700}
-.badge b{display:block;font-size:19px;line-height:1.25;margin:4px 0 2px}
-.badge small{color:#B9C6DA;font-size:13px}
-.banner{background:var(--gold);color:var(--navy);padding:10px max(4vw,16px);font-size:14px;font-weight:600;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.banner button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:8px 12px;min-height:40px;font-weight:700;cursor:pointer}
-.modal{position:fixed;inset:0;background:rgba(5,12,25,.6);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:10;overflow:auto}
+.badge{background:var(--soft);border-radius:8px;padding:14px 16px;border-top:2px solid var(--gold)}
+.badge span{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.badge b{display:block;font-size:22px;font-weight:300;letter-spacing:-.02em;line-height:1.25;margin:4px 0 2px}
+.badge small{color:var(--muted);font-size:13px}
+/* misc */
+.banner{background:var(--gold);color:var(--navy);padding:10px max(3vw,16px);font-size:14px;font-weight:500;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner button{background:var(--navy);color:#fff;border:0;border-radius:999px;padding:6px 16px;min-height:36px;font-weight:600;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(5,12,25,.55);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:10;overflow:auto}
 .modal.open{display:flex}
-.modal .card{width:min(760px,100%);position:relative}
-.close{position:absolute;right:10px;top:8px;background:none;border:0;font-size:28px;color:var(--muted);cursor:pointer;width:44px;height:44px}
+.modal .card{width:min(780px,100%);position:relative;box-shadow:var(--sh2)}
+.close{position:absolute;right:10px;top:8px;background:none;border:0;font-size:26px;color:var(--muted);cursor:pointer;width:44px;height:44px}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
 .form label{font-size:13px;color:var(--muted);display:grid;gap:4px}
-.code{background:var(--track);border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,monospace;overflow-wrap:anywhere;margin:10px 0;white-space:pre-wrap}
+.code{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.45 ui-monospace,monospace;overflow-wrap:anywhere;margin:10px 0;white-space:pre-wrap}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.center{min-height:70vh;display:grid;place-items:center;padding:20px}
-.center .card{width:min(440px,100%)}
-.err{color:var(--bad);font-size:14px;min-height:1.2em}
-.ok{color:var(--good);font-size:14px}
+.center{min-height:70vh;display:grid;place-items:center;padding:20px}.center .card{width:min(440px,100%)}
+.err{color:var(--bad);font-size:14px;min-height:1.2em}.ok{color:var(--good);font-size:14px}
 .scroll{overflow-x:auto}
-.foot{color:var(--muted);font-size:13px;text-align:center;padding:24px}
-.empty{color:var(--muted);padding:12px 0}
-.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
-.filters label{font-size:13px;color:var(--muted);display:grid;gap:4px}
-.sortbtn{background:none;border:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;padding:0;white-space:nowrap}
-.funnel{margin-top:16px}.frow{display:grid;grid-template-columns:7em minmax(0,1fr) 3.5em 3em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
-.frow .bar{height:12px}.frow b{text-align:right}
-.statusrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.statusrow .chip{border:0;cursor:pointer;min-height:30px;padding:4px 10px;font-size:13px}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}.hours{gap:2px}.hours .col b{display:none}.ctrl{justify-content:flex-start}}
+.foot{color:var(--muted);font-size:13px;text-align:center;padding:16px 16px 32px}
+.empty{color:var(--muted);padding:8px 0;margin:0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;white-space:normal;color:var(--muted);font-size:12px}.stack td:empty{display:none}.hours{gap:2px}.hours .col b{font-size:10px}input[type=search]{min-width:0;flex:1}}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s ease}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -140,7 +187,7 @@ const store = { get(k){try{return localStorage.getItem(k)}catch{return null}}, s
 const S = {
   mode: null, sb: null,
   org: {}, staff: [], calls: [], campaigns: [], followups: [], leads: {}, leadRows: [],
-  range: store.get('ct_range') || 'today', team: 'all', campaign: 'all', tab: 'board',
+  range: store.get('ct_range') || 'today', team: 'all', campaign: 'all', tab: 'weak', sub: 'pace', goList: [],
   loadedAt: null, loading: false, error: null,
 };
 
@@ -482,110 +529,214 @@ function attention(M){
   return a;
 }
 
+/* ---------------- WEAK POINTS (shared) ---------------- */
+const sx = n => n === 1 ? '' : 's';
+const lc1 = s => s.charAt(0).toLowerCase() + s.slice(1);
+const SEV = { high: 'Fix now', med: 'Watch', tip: 'Tip', good: 'Going well' };
+const SEV_RANK = { high: 0, med: 1, tip: 2, good: 3 };
+const bySev = (a, b) => SEV_RANK[a.sev] - SEV_RANK[b.sev];
+const isWeak = x => x.sev !== 'good';
+const goRef = g => { S.goList.push(g); return S.goList.length - 1; };
+const issueHtml = x => `<div class="issue ${x.sev}"><div class="body"><h3>${esc(x.title)}</h3><p>${esc(x.detail)}</p>${x.todo ? `<div class="todo"><b>Next step:</b> ${esc(x.todo)}</div>` : ''}</div>
+  <div class="num"><span class="tag ${x.sev}">${SEV[x.sev]}</span>${x.n != null && x.n !== '' ? `<b>${esc(x.n)}</b>` : ''}${x.go ? `<button class="btn ghost sm" data-go="${goRef(x.go)}">${esc(x.go.label || 'Show')} →</button>` : ''}</div></div>`;
+const issuesHtml = (list, empty) => list.length ? `<div class="issues">${list.map(issueHtml).join('')}</div>` : `<p class="empty">${empty}</p>`;
+const namesOf = (arr, f) => arr.slice(0, 4).map(f).join(', ') + (arr.length > 4 ? ` and ${arr.length - 4} more` : '');
+
+function hourStats(){
+  const short = S.org.short_call_sec ?? 10;
+  const ids = new Set(S.staff.filter(s => S.team === 'all' || s.team === S.team).map(s => s.id));
+  const h0 = Math.floor(hm(S.org.work_start)/60), h1 = Math.ceil(hm(S.org.work_end)/60);
+  const H = []; for (let h = h0; h < h1; h++) H.push({ h, n: 0, ans: 0 });
+  S.calls.forEach(c => {
+    if (c.direction !== 'outgoing' || !ids.has(c.staff_id)) return;
+    if (S.campaign !== 'all' && String(c.campaign_id ?? 'none') !== S.campaign) return;
+    const x = H.find(o => o.h === hourOf(T(c))); if (x) { x.n++; if (c.duration_sec >= short) x.ans++; }
+  });
+  H.forEach(x => x.rate = pct(x.ans, x.n));
+  return H;
+}
+
+function callWeak(M){
+  const out = [], t = M.tot, isToday = S.range === 'today', cb = S.org.callback_hours ?? 2;
+  const open = M.missed.filter(m => m.status === 'open');
+  if (open.length) {
+    const by = Object.entries(open.reduce((m, x) => (m[x.staff_name] = (m[x.staff_name] || 0) + 1, m), {})).sort((a,b) => b[1] - a[1]);
+    out.push({ sev: 'high', n: open.length, title: `${open.length} missed customer call${sx(open.length)} not returned`,
+      detail: `More than ${cb} hours and still no call back: ${namesOf(by, ([n, c]) => `${n} (${c})`)}. People who ring you are ready to talk now.`,
+      todo: 'Call these numbers back today. Click a name on the Team tab to see which numbers.', go: { tab: 'team', sub: 'pace', label: 'See team' } });
+  }
+  const late = M.missed.filter(m => m.status === 'late').length;
+  if (late) out.push({ sev: 'med', n: late, title: `${late} missed call${sx(late)} returned late`,
+    detail: `Called back, but after more than ${cb} hours. Typical wait: ${fmtMin(t.medWait)}.`, todo: `Aim to return every missed call within ${cb} hours.`, go: { tab: 'team', sub: 'patterns', label: 'Response times' } });
+  const fu = followupList().filter(f => f.overdue);
+  if (fu.length) {
+    const by = Object.entries(fu.reduce((m, x) => (m[x.staff_name] = (m[x.staff_name] || 0) + 1, m), {})).sort((a,b) => b[1] - a[1]);
+    out.push({ sev: 'high', n: fu.length, title: `${fu.length} follow-up${sx(fu.length)} overdue`,
+      detail: `Tagged "Follow up" and not called back within ${S.org.follow_up_days ?? 2} days: ${namesOf(by, ([n, c]) => `${n} (${c})`)}.`,
+      todo: 'Clear the oldest first. Staff also get a reminder on their phone.', go: { tab: 'followups', label: 'Open list' } });
+  }
+  const noSync = M.per.filter(p => p.syncAge > 2*3600e3);
+  if (noSync.length) out.push({ sev: 'high', n: noSync.length, title: `${noSync.length} phone${sx(noSync.length)} not sending calls`,
+    detail: `${namesOf(noSync, p => p.s.name)}: no sync for over 2 hours, so their numbers here are incomplete.`,
+    todo: 'Ask them to open the CallTrack app and check it still has call-log permission.', go: { tab: 'setup', label: 'Staff & phones' } });
+  const behind = M.per.filter(p => isToday ? (M.frac > 0.25 && p.calls < p.expected * 0.7) : (p.tgt > 0 && p.calls < p.tgt * 0.7));
+  if (behind.length) out.push({ sev: 'med', n: behind.length, title: `${behind.length} staff below 70% of their call target`,
+    detail: namesOf(behind, p => `${p.s.name} ${p.calls} of ${isToday ? p.expected : p.tgt}`) + (isToday ? ' (expected by now).' : '.'),
+    todo: 'Check in: other work, not enough numbers to call, or a target that needs adjusting?', go: { tab: 'team', sub: 'pace', label: 'See team' } });
+  const lowC = M.per.filter(p => p.calls >= 20 && p.rate < t.rate - 15);
+  if (lowC.length) out.push({ sev: 'med', n: lowC.length, title: `Low answer rate: ${namesOf(lowC, p => p.s.name)}`,
+    detail: `${namesOf(lowC, p => `${p.s.name} ${p.rate}%`)} of calls answered, against ${t.rate}% for the team. Usually the time of day, or very old numbers.`,
+    todo: 'Compare their calling hours with the best hours under Team → Patterns.', go: { tab: 'team', sub: 'patterns', label: 'Patterns' } });
+  const ocT = M.oc.interested + M.oc.follow_up + M.oc.not_interested + M.oc.none, tagged = ocT - M.oc.none;
+  if (ocT >= 10 && pct(tagged, ocT) < 60) out.push({ sev: 'med', n: pct(tagged, ocT) + '%', title: `Only ${pct(tagged, ocT)}% of answered calls have an outcome`,
+    detail: `${M.oc.none} answered calls were not tagged Interested, Follow up or Not interested, so interest and campaign results are undercounted.`,
+    todo: 'Ask staff to tap an outcome on the pop-up after every answered call.' });
+  if (isToday) {
+    const idle = M.per.filter(p => p.gap > (S.org.idle_alert_min ?? 60) * 60000 && M.frac > 0);
+    if (idle.length) out.push({ sev: 'med', n: idle.length, title: `${idle.length} long gap${sx(idle.length)} with no calls today`,
+      detail: namesOf(idle, p => `${p.s.name} ${fmtDur(p.gap/1000)}`) + '.', todo: 'Could be meetings or admin. Worth a quick check.' });
+  }
+  const H = hourStats().filter(h => h.n >= 15);
+  if (H.length >= 3) {
+    const best = [...H].sort((a,b) => b.rate - a.rate)[0], busy = [...H].sort((a,b) => b.n - a.n)[0];
+    if (busy.h !== best.h && best.rate - busy.rate >= 10) out.push({ sev: 'tip', n: best.rate + '%', title: `Best hour to call: ${best.h}:00 to ${best.h + 1}:00`,
+      detail: `Calls in that hour get answered ${best.rate}% of the time. Your busiest hour (${busy.h}:00) gets ${busy.rate}%.`,
+      todo: 'Move more calling into the best hours.', go: { tab: 'team', sub: 'patterns', label: 'Patterns' } });
+  }
+  const tg = isToday ? t.expected : t.tgt;
+  if (tg && t.calls >= tg) out.push({ sev: 'good', n: pct(t.calls, tg) + '%', title: 'Team is on target', detail: `${t.calls} calls against ${tg}${isToday ? ' expected by now' : ''}.` });
+  if (t.missed >= 3 && pct(t.missedOk, t.missed) >= 80) out.push({ sev: 'good', n: pct(t.missedOk, t.missed) + '%', title: 'Missed calls returned on time', detail: `${t.missedOk} of ${t.missed} returned within ${cb} hours.` });
+  const top = M.per[0]; if (top && top.calls) out.push({ sev: 'good', n: top.calls, title: `Top caller: ${top.s.name}`, detail: `${top.calls} calls, ${top.rate}% answered, ${top.oc.interested} interested.` });
+  return out.sort(bySev);
+}
+
 /* ---------------- RENDER ---------------- */
 function render(){
   const app = $('#app');
   if (S.mode === 'login') return renderLogin(app);
   if (S.mode === 'connect') return renderConnect(app);
   if (!S.org.work_start) { app.innerHTML = `<div class="center"><p class="hint">${S.error ? '<span class="err">'+esc(S.error)+'</span>' : 'Loading…'}</p></div>`; return; }
+  S.goList = [];
   const M = compute();
+  const leadsAll = S.leadRows.map(leadView), lst = leadsAll.length ? leadStats(leadsAll) : null;
+  const CWk = callWeak(M), LWk = lst ? leadWeak(leadsAll, lst) : [];
+  const nWeak = [...CWk, ...LWk].filter(x => x.sev === 'high' || x.sev === 'med').length;
   const teams = [...new Set(S.staff.map(s => s.team))].sort();
   const fuOver = followupList().filter(f => f.overdue).length;
-  const paceTxt = S.range === 'today' ? `${pct(M.tot.calls, M.tot.expected)}% of where the team should be by now` : `${pct(M.tot.calls, M.tot.tgt)}% of target`;
+  const isToday = S.range === 'today', tg = isToday ? M.tot.expected : M.tot.tgt;
   const scroll = window.scrollY;
+  const tabs = [['weak','Weak points',nWeak],['team','Team'],['leads','Leads',lst ? lst.notContacted : 0],['followups','Follow-ups',fuOver],['campaigns','Campaigns'],['setup','Setup']];
+  if (!tabs.some(x => x[0] === S.tab)) S.tab = 'weak';
+  const sel = `<select id="teamSel" aria-label="Team"><option value="all">All teams</option>${teams.map(t => `<option ${S.team===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
+    <select id="campSel" aria-label="Call campaign"><option value="all">All campaigns</option>${S.campaigns.map(c => `<option value="${c.id}" ${S.campaign===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="none" ${S.campaign==='none'?'selected':''}>No campaign</option></select>`;
+  const range = `<div class="seg" role="group" aria-label="Date range">${RANGES.map(([k,l]) => `<button data-range="${k}" class="${S.range===k?'on':''}">${l}</button>`).join('')}</div>`;
+  const pdfBtn = `<button class="btn" data-act="report">Export PDF</button>`;
+  const upd = S.loadedAt ? `Updated ${fmtTime(S.loadedAt)}.` : '';
+  const when = isToday ? 'so far today' : S.range === 'yesterday' ? 'yesterday' : rangeLabel().toLowerCase();
+  const H = (eyebrow, h1, sub, ctrl) => `<div class="phead"><div><div class="eyebrow">${eyebrow}</div><h1>${h1}</h1><div class="sub">${sub}</div></div><div class="ctrl">${ctrl}</div></div>`;
+  const period = `${esc(rangeLabel())} · ${esc(periodText())}`;
+  const head = {
+    weak: () => H(period, nWeak ? `<b>${nWeak}</b> weak point${sx(nWeak)} to fix` : 'Nothing needs fixing right now', `Biggest problems first, each with a next step. Calls follow the date range; leads cover every lead. ${upd}`, range + sel + pdfBtn),
+    team: () => H(period, `<b>${M.tot.calls.toLocaleString()}</b> calls ${when}`, `${pct(M.tot.calls, tg)}% of ${isToday ? 'the target expected by now' : 'target'} · ${M.per.length} staff. ${upd}`, range + sel + pdfBtn),
+    leads: () => H('Lead follow-up · for the marketing team', lst ? `<b>${pct(lst.touched, lst.n)}%</b> of ${lst.n.toLocaleString()} leads contacted, <b>${lst.interested}</b> interested` : 'Lead follow-up',
+      'Every lead from the Google Sheet and CSV uploads, matched to calls on CallTrack phones.',
+      `<button class="btn ghost" data-act="upload">Upload CSV</button>${lst ? `<button class="btn ghost" data-act="lrCsv">Excel</button><button class="btn" data-act="lrPdf">Export PDF</button>` : ''}<span id="lrMsg" class="hint" style="margin:0"></span>`),
+    followups: () => H('Follow-ups', `<b>${fuOver}</b> overdue follow-up${sx(fuOver)}`, `Calls tagged "Follow up" with no call back after ${S.org.follow_up_days ?? 2} days.`, sel),
+    campaigns: () => H(period, 'Which call campaign converts best', 'Based on what staff pick under "Calling for" in the app.', range + sel),
+    setup: () => H('Setup', 'Staff, phones and settings', 'Add people, send setup codes, and set working hours and targets.', ''),
+  }[S.tab]();
+  const body = { weak: () => kpiStrip(M) + weakTab(CWk, LWk), team: () => kpiStrip(M) + teamTab(M), leads: leadsTab, followups: fuTab, campaigns: () => campTab(M), setup: setupTab }[S.tab]();
 
   app.innerHTML = `
-  ${S.mode === 'demo' ? `<div class="banner"><span>You're viewing sample data for 8 staff. Connect your Supabase project to see real calls.</span><button data-act="connect">Connect database</button></div>` : ''}
-  <header class="band"><div class="wrap">
-    <div class="top">
-      <div><div class="brand">${esc(S.org.org_name || 'PUMO')} · CallTrack</div>
-        <h1>${M.tot.calls.toLocaleString()} calls ${S.range === 'today' ? 'so far today' : S.range === 'yesterday' ? 'yesterday' : rangeLabel().toLowerCase()}</h1>
-        <div class="sub">${paceTxt} · ${M.per.length} staff · ${S.loadedAt ? 'updated ' + fmtTime(S.loadedAt) : ''}</div></div>
-      <div class="ctrl">
-        <div class="seg" role="group" aria-label="Date range">${RANGES.map(([k,l]) => `<button data-range="${k}" class="${S.range===k?'on':''}">${l}</button>`).join('')}</div>
-        <select id="teamSel" aria-label="Team"><option value="all">All teams</option>${teams.map(t => `<option ${S.team===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
-        <select id="campSel" aria-label="Campaign"><option value="all">All campaigns</option>${S.campaigns.map(c => `<option value="${c.id}" ${S.campaign===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}<option value="none" ${S.campaign==='none'?'selected':''}>No campaign</option></select>
-        <button class="btn" data-act="report">Send report (PDF)</button>
-      </div>
-    </div>
-    <div class="kpis">
-      ${kpi('Calls made', M.tot.calls.toLocaleString(), `target ${(S.range==='today'?M.tot.expected:M.tot.tgt).toLocaleString()}${S.range==='today'?' by now':''}`, true)}
-      ${kpi('New numbers', M.tot.newN.toLocaleString(), `${pct(M.tot.newN, M.tot.calls)}% of calls made`)}
-      ${kpi('Connect rate', M.tot.rate + '%', `${M.tot.outConn} answered, ${S.org.short_call_sec}s+`)}
-      ${kpi('Talk time', fmtDur(M.tot.talk), `avg ${fmtDur(M.tot.avg)} per call`)}
-      ${kpi('Interested', M.tot.interested.toLocaleString(), `${M.tot.followUp} to follow up`)}
-      ${kpi('Missed-call response', fmtMin(M.tot.medWait), `median · ${M.tot.missedOpen} not called back`)}
-    </div>
-    <nav class="tabs">${[['board','Leaderboard'],['insights','Insights'],['scorecard','Weekly scorecard'],['campaigns','Campaigns'],['followups','Follow-ups',fuOver],['leads','Lead report',S.leadRows.filter(l => !l.calls && !l.inbound).length || 0],['staff','Staff & phones'],['settings','Settings']]
-      .map(([k,l,n]) => `<button data-tab="${k}" class="${S.tab===k?'on':''}">${l}${n?`<span class="count">${n}</span>`:''}</button>`).join('')}</nav>
-  </div></header>
-  <main class="band"><div class="wrap">
+  ${S.mode === 'demo' ? `<div class="banner"><span>You're viewing sample data. Connect your database to see real calls.</span><button data-act="connect">Connect database</button></div>` : ''}
+  <nav class="nav"><div class="wrap"><div class="brand">${esc(S.org.org_name || 'PUMO')} <i>·</i> CallTrack</div>
+    <div class="tabs" role="tablist">${tabs.map(([k,l,n]) => `<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}" class="${S.tab===k?'on':''}">${l}${n?`<span class="count">${n}</span>`:''}</button>`).join('')}</div>
+    ${S.mode === 'live' ? '<button class="btn ghost sm" data-act="logout">Sign out</button>' : ''}</div></nav>
+  <div class="wrap">${head}
     ${S.error ? `<p class="err">${esc(S.error)}</p>` : ''}
-    ${({board, insights, scorecard: scoreTab, campaigns: campTab, followups: fuTab, leads: leadsTab, staff: staffTab, settings: settingsTab})[S.tab](M)}
-  </div></main>
-  <div class="foot">Metadata only: no audio is recorded and phone numbers are scrambled on each phone before upload.
-   ${S.mode === 'live' ? ` · <button class="btn ghost sm" data-act="logout">Sign out</button>` : ''}</div>`;
+    <div class="main">${body}</div></div>
+  <div class="foot">Metadata only: no audio is recorded and phone numbers are scrambled on each phone before upload.</div>`;
   window.scrollTo(0, scroll);
 }
-const kpi = (label, val, small, gold) => `<div class="kpi ${gold?'gold':''}"><span>${label}</span><b>${val}</b><small>${small}</small></div>`;
 const delta = (a, b, unit = '') => { const d = a - b; return d > 0 ? `<span class="up">+${d}${unit}</span>` : d < 0 ? `<span class="down">${d}${unit}</span>` : `<span class="flat">0</span>`; };
+
+function kpiStrip(M){
+  const t = M.tot, isToday = S.range === 'today', tg = isToday ? t.expected : t.tgt, pc = pct(t.calls, tg);
+  const k = (label, val, small, tone) => `<div class="kpi"><span>${tone ? `<i class="sdot ${tone}"></i>` : ''}${label}</span><b>${val}</b><small>${small}</small></div>`;
+  return `<div class="kpis">
+    ${k('Calls made', t.calls.toLocaleString(), `${pc}% of ${tg.toLocaleString()}${isToday ? ' expected by now' : ' target'}`, pc < 70 ? 'bad' : pc >= 100 ? 'good' : 'warn')}
+    ${k('Answered', t.rate + '%', `${t.outConn.toLocaleString()} calls picked up`)}
+    ${k('New numbers', t.newN.toLocaleString(), `${pct(t.newN, t.calls)}% of calls made`)}
+    ${k('Talk time', fmtDur(t.talk), `avg ${fmtDur(t.avg)} per answered call`)}
+    ${k('Interested', t.interested.toLocaleString(), `${t.followUp} tagged follow up`)}
+    ${k('Missed, not returned', t.missedOpen, `typical call-back ${fmtMin(t.medWait)}`, t.missedOpen ? 'bad' : 'good')}
+  </div>`;
+}
+
+function weakTab(CWk, LWk){
+  const good = [...CWk, ...LWk].filter(x => x.sev === 'good');
+  return `<section class="card"><div class="sechead"><div><h2>Calls and staff</h2><p class="hint">${esc(rangeLabel())}${filterText() ? ' · ' + esc(filterText()) : ''}. Change the date range above to check another period.</p></div></div>
+      ${issuesHtml(CWk.filter(isWeak), 'No weak points in calling for this period.')}</section>
+    <section class="card"><div class="sechead"><div><h2>Leads and marketing</h2><p class="hint">All ${S.leadRows.length.toLocaleString()} leads from the Google Sheet and uploads.</p></div>${S.leadRows.length ? '<button class="btn ghost sm" data-tab="leads">Open lead report →</button>' : ''}</div>
+      ${S.leadRows.length ? issuesHtml(LWk.filter(isWeak), 'No weak points in lead follow-up.') : '<p class="empty">No leads yet. Connect the Google Sheet or upload a CSV on the Leads tab.</p>'}</section>
+    ${good.length ? `<section class="card"><div class="sechead"><div><h2>Working well</h2><p class="hint">Worth recognising in the next team meeting.</p></div></div>${issuesHtml(good, '')}</section>` : ''}`;
+}
+
+function teamTab(M){
+  const subs = [['pace','Who is on pace'],['patterns','Patterns'],['week','This week vs last']];
+  if (!subs.some(s => s[0] === S.sub)) S.sub = 'pace';
+  return `<div class="seg subnav" role="group" aria-label="Team view">${subs.map(([k,l]) => `<button data-sub="${k}" class="${S.sub===k?'on':''}">${l}</button>`).join('')}</div>
+    ${S.sub === 'pace' ? board(M) : S.sub === 'patterns' ? insights(M) : scoreTab()}`;
+}
 
 function board(M){
   const isToday = S.range === 'today';
-  const rows = M.per.map((p,i) => {
-    const target = isToday ? p.expected : p.tgt;
+  const rows = M.per.map(p => {
+    const target = isToday ? p.expected : p.tgt, pc = pct(p.calls, target);
     return `<tr class="click" tabindex="0" data-staff="${p.s.id}">
-      <td class="who"><b>${i+1}. ${esc(p.s.name)}</b><small>${esc(p.s.team)}</small></td>
+      <td class="who"><b>${esc(p.s.name)}</b><small>${esc(p.s.team)}</small></td>
       <td class="n"><b>${p.calls}</b></td>
-      <td><div class="bar ${p.pace < 0.7 ?'low':''}"><i style="width:${Math.min(100, pct(p.calls, target))}%"></i></div><div class="pace">${pct(p.calls,target)}% of ${target}${isToday?' by now':''}</div></td>
-      <td class="n">${p.newN}<span class="pace"> / ${p.tgtNew}</span></td>
-      <td class="n">${p.rate}%</td>
-      <td class="n">${fmtDur(p.talk)}</td>
-      <td class="n">${fmtDur(p.avg)}</td>
-      <td class="n">${p.oc.interested}</td>
-      <td class="n">${fmtMin(p.medWait)}</td>
-      <td class="n">${p.missedOpen ? `<span class="chip bad">${p.missedOpen}</span>` : '0'}</td>
+      <td><div class="bar ${pc < 70 ? 'low' : pc >= 100 ? 'good' : ''}"><i style="width:${Math.min(100, pc)}%"></i></div><div class="pace">${pc}% of ${target}${isToday ? ' by now' : ''}</div></td>
+      <td class="n">${p.rate}%</td><td class="n">${p.newN}</td><td class="n">${fmtDur(p.talk)}</td><td class="n">${p.oc.interested}</td>
+      <td class="n">${p.missedOpen ? `<span class="chip bad">${p.missedOpen}</span>` : '<span class="pace">0</span>'}</td>
       <td class="n">${p.last ? fmtTime(p.last) : '—'}</td></tr>`;
   }).join('');
-  const al = attention(M);
-  return `<section class="card"><h2>Who's on pace</h2><p class="hint">Click a name to see their calls. Red bars are below 70% of target pace.</p>
-      <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Calls</th><th>Target pace</th><th class="n">New</th><th class="n">Connect</th><th class="n">Talk</th><th class="n">Avg call</th><th class="n">Interested</th><th class="n">Call-back time</th><th class="n">Missed open</th><th class="n">Last call</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="11">No staff yet — add them under Staff & phones.</td></tr>'}</tbody></table></div>
-      <div class="actions" style="margin-top:14px"><button class="btn" data-act="report">Send report (PDF)</button><button class="btn ghost" data-act="csv">CSV for Excel</button></div></section>
-    <section class="card"><h2>Needs attention</h2><p class="hint">Things a manager can act on now.</p>
-      ${al.length ? `<ul class="alerts">${al.slice(0,16).map(([c,t,chip]) => `<li><span class="dot ${c}"></span><span>${esc(t)}${chip?` <span class="chip">${chip}</span>`:''}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing needs attention right now.</p>'}</section>`;
+  return `<section class="card"><div class="sechead"><div><h2>Who's on pace</h2><p class="hint">${isToday ? 'Target is scaled to the time of day.' : `Target covers ${M.days} working day${sx(M.days)}.`} Red bar = under 70% of target. Click a name to see each call.</p></div><button class="btn ghost sm" data-act="csv">Excel</button></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Calls</th><th>Against target</th><th class="n">Answered</th><th class="n">New numbers</th><th class="n">Talk time</th><th class="n">Interested</th><th class="n">Missed, not returned</th><th class="n">Last call</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="9">No staff yet. Add them under Setup.</td></tr>'}</tbody></table></div></section>`;
 }
 
 function bars(items, max, target){
-  return `<div class="hours">${items.map(d => `<div class="col" title="${esc(d.title)}"><b>${d.nw+d.r||''}</b>
-    <div class="st"><i class="nw" style="height:${d.nw*100/max}%"></i><i class="r" style="height:${d.r*100/max}%"></i>${target?`<u style="bottom:${target*100/max}%"></u>`:''}</div><em>${d.label}</em></div>`).join('')}</div>`;
+  return `<div class="hours">${items.map(d => `<div class="col" title="${esc(d.title)}"><b>${d.top ?? (d.nw + d.r || '')}</b>
+    <div class="st"><i class="nw" style="height:${d.nw*100/max}%"></i><i class="r" style="height:${d.r*100/max}%"></i>${target ? `<u style="bottom:${target*100/max}%"></u>` : ''}</div><em>${d.label}</em></div>`).join('')}</div>`;
 }
 function insights(M){
-  const maxH = Math.max(1, ...M.hours.map(h => h.nw + h.r));
+  const H = hourStats(), maxH = Math.max(1, ...H.map(h => h.n));
+  const bestRate = Math.max(-1, ...H.filter(h => h.n >= 10).map(h => h.rate));
   const ocT = M.oc.interested + M.oc.follow_up + M.oc.not_interested + M.oc.none;
-  const ocRow = (l,v,c) => `<div class="row"><span>${l}</span><div class="bar"><i style="width:${pct(v,ocT)}%;background:${c}"></i></div><span>${v}</span></div>`;
+  const ocRow = (l, v, c) => `<div class="row"><span>${l}</span><div class="bar"><i style="width:${pct(v, ocT)}%;background:${c}"></i></div><span>${v}</span></div>`;
   let trend = '';
   if (M.daysArr.length) {
     const tgtDay = M.per.reduce((a,p) => a + p.s.daily_call_target, 0);
     const mx = Math.max(tgtDay, ...M.daysArr.map(d => d.calls), 1);
-    trend = `<section class="card"><h2>Calls per working day</h2><p class="hint">The dashed line is the team's daily target of ${tgtDay}.</p>
-      ${bars(M.daysArr.map(d => ({nw:d.nw, r:d.calls-d.nw, label:local(d.t).getUTCDate(), title:`${fmtDay(d.t)}: ${d.calls} calls, ${d.nw} new`})), mx, tgtDay)}
-      <div class="legend"><span><i style="background:var(--gold)"></i>New numbers</span><span><i style="background:var(--rep)"></i>Repeat numbers</span><span><i style="background:var(--bad)"></i>Daily target</span></div></section>`;
+    trend = `<section class="card"><h2>Calls per working day</h2><p class="hint">Dashed red line = the team's daily target of ${tgtDay}.</p>
+      ${bars(M.daysArr.map(d => ({ nw: d.nw, r: d.calls - d.nw, label: local(d.t).getUTCDate(), title: `${fmtDay(d.t)}: ${d.calls} calls, ${d.nw} new` })), mx, tgtDay)}
+      <div class="legend"><span><i style="background:var(--gold)"></i>New numbers</span><span><i style="background:var(--rep)"></i>Repeat numbers</span></div></section>`;
   }
   const resp = [...M.per].sort((a,b) => (a.medWait ?? 1e9) - (b.medWait ?? 1e9)).map(p => `<tr>
     <td class="who"><b>${esc(p.s.name)}</b><small>${esc(p.s.team)}</small></td><td class="n">${p.missed}</td>
     <td class="n">${p.missed ? pct(p.missedOk, p.missed) + '%' : '—'}</td><td class="n">${fmtMin(p.medWait)}</td>
-    <td class="n">${p.missedOpen ? `<span class="chip bad">${p.missedOpen}</span>` : '0'}</td></tr>`).join('');
+    <td class="n">${p.missedOpen ? `<span class="chip bad">${p.missedOpen}</span>` : '<span class="pace">0</span>'}</td></tr>`).join('');
   return `<div class="grid2">
-    <section class="card"><h2>When calls happen</h2><p class="hint">Calls made by hour. Gold = first-ever contact with that number, navy = repeat or follow-up.</p>
-      ${bars(M.hours.map(h => ({nw:h.nw, r:h.r, label:h.h, title:`${h.h}:00 — ${h.nw} new, ${h.r} repeat`})), maxH)}
-      <div class="legend"><span><i style="background:var(--gold)"></i>New numbers</span><span><i style="background:var(--rep)"></i>Repeat numbers</span></div></section>
-    <section class="card"><h2>Call outcomes</h2><p class="hint">Tapped by staff on the phone right after each connected call.</p>
-      <div class="outc">${ocRow('Interested', M.oc.interested, 'var(--good)')}${ocRow('Follow up', M.oc.follow_up, 'var(--gold)')}${ocRow('Not interested', M.oc.not_interested, 'var(--bad)')}${ocRow('Not tagged', M.oc.none, 'var(--muted)')}</div>
-      <p class="hint" style="margin-top:14px">${pct(ocT - M.oc.none, ocT)}% of connected calls were tagged.</p></section>
+    <section class="card"><h2>When customers answer</h2><p class="hint">Calls made in each hour over recent weeks. Bar height = number of calls; the figure on top = % answered.</p>
+      ${bars(H.map(h => ({ nw: h.n >= 10 && h.rate === bestRate ? h.n : 0, r: h.n >= 10 && h.rate === bestRate ? 0 : h.n, top: h.n ? h.rate + '%' : '', label: h.h, title: `${h.h}:00 · ${h.n} calls, ${h.rate}% answered` })), maxH)}
+      <div class="legend"><span><i style="background:var(--gold)"></i>Best hour to call</span><span><i style="background:var(--rep)"></i>Other hours</span></div></section>
+    <section class="card"><h2>Call outcomes</h2><p class="hint">Tapped by staff right after each answered call.</p>
+      <div class="outc">${ocRow('Interested', M.oc.interested, 'var(--good)')}${ocRow('Follow up', M.oc.follow_up, 'var(--gold)')}${ocRow('Not interested', M.oc.not_interested, 'var(--bad)')}${ocRow('Not tagged', M.oc.none, 'var(--line2)')}</div>
+      <p class="hint" style="margin:14px 0 0">${pct(ocT - M.oc.none, ocT)}% of answered calls were tagged.</p></section>
   </div>
-  <section class="card"><h2>Missed-call response</h2><p class="hint">How fast each person returns missed calls from customers. Target: within ${S.org.callback_hours} hours. Team median: <b>${fmtMin(M.tot.medWait)}</b>, ${pct(M.tot.missedOk, M.tot.missed)}% returned on time.</p>
-    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Missed calls</th><th class="n">Returned on time</th><th class="n">Median call-back</th><th class="n">Not called back</th></tr></thead><tbody>${resp}</tbody></table></div></section>
+  <section class="card"><h2>Missed-call response</h2><p class="hint">How fast each person returns missed calls. Target: within ${S.org.callback_hours} hours. Team: typical wait <b>${fmtMin(M.tot.medWait)}</b>, ${pct(M.tot.missedOk, M.tot.missed)}% on time.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Missed calls</th><th class="n">Returned on time</th><th class="n">Typical wait</th><th class="n">Not returned</th></tr></thead><tbody>${resp}</tbody></table></div></section>
   ${trend}`;
 }
 
@@ -600,11 +751,13 @@ function scoreTab(){
     <td class="n">${fmtDur(r.p.talk)}</td>
     <td class="n">${r.p.oc.interested} ${delta(r.p.oc.interested, r.q.oc.interested)}</td>
     <td class="n">${r.gCalls == null ? '—' : (r.gCalls >= 0 ? '<span class="up">+' : '<span class="down">') + Math.round(r.gCalls*100) + '%</span>'}</td></tr>`).join('');
-  return `<section class="card"><h2>This week vs last week</h2><p class="hint">Week so far (${dayN} working day${dayN>1?'s':''}, from ${fmtDay(W.ws)}) compared with the same days and hours last week, so it's fair at any point in the week.</p>
+  return `<section class="card"><h2>This week vs last week</h2><p class="hint">Week so far (${dayN} working day${sx(dayN)} from ${fmtDay(W.ws)}) against the same days and hours last week, so it's fair at any point in the week.</p>
     <div class="badges">${W.badges.map(b => `<div class="badge"><span>${esc(b.title)}</span><b>${esc(b.name)}</b><small>${esc(b.val)} · ${esc(b.note)}</small></div>`).join('')}</div>
-    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Calls</th><th class="n">New numbers</th><th class="n">Connect rate</th><th class="n">Talk time</th><th class="n">Interested</th><th class="n">Calls change</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="hint" style="margin-top:12px">Team: ${W.cur.tot.calls} calls ${delta(W.cur.tot.calls, W.prev.tot.calls)} · ${W.cur.tot.newN} new numbers ${delta(W.cur.tot.newN, W.prev.tot.newN)} · ${W.cur.tot.interested} interested ${delta(W.cur.tot.interested, W.prev.tot.interested)}</p></section>`;
+    <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th class="n">Calls</th><th class="n">New numbers</th><th class="n">Answered</th><th class="n">Talk time</th><th class="n">Interested</th><th class="n">Change in calls</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint" style="margin:14px 0 0">Team: ${W.cur.tot.calls} calls ${delta(W.cur.tot.calls, W.prev.tot.calls)} · ${W.cur.tot.newN} new numbers ${delta(W.cur.tot.newN, W.prev.tot.newN)} · ${W.cur.tot.interested} interested ${delta(W.cur.tot.interested, W.prev.tot.interested)}</p></section>`;
 }
+
+function setupTab(){ return staffTab() + settingsTab(); }
 
 function campTab(M){
   const C = campaignStats(M);
@@ -639,11 +792,23 @@ function fuTab(){
 /* =====================================================================
    LEAD REPORT — per-lead calling activity for the marketing team
    ===================================================================== */
-const LR_DEFAULT = { from: '', to: '', course: 'all', campaign: 'all', platform: 'all', bd: 'all', source: 'all', status: 'all', group: 'campaign', q: '', sort: 'lead_created_at', dir: -1, page: 0 };
+const LR_DEFAULT = { from: '', to: '', course: 'all', campaign: 'all', platform: 'all', bd: 'all', source: 'all', status: 'all', issue: '', group: 'campaign', q: '', sort: 'lead_created_at', dir: -1, page: 0 };
 const LR = { ...LR_DEFAULT };
 const PLATFORM = { fb: 'Facebook', ig: 'Instagram', an: 'Audience Network', msg: 'Messenger' };
 const STATUS_ORDER = ['Not contacted', 'Unreachable', 'Reached', 'Follow up', 'Interested', 'Not interested'];
-const STATUS_CHIP = { 'Not contacted': 'bad', 'Unreachable': '', 'Reached': '', 'Follow up': 'new', 'Interested': 'ok', 'Not interested': '' };
+const STATUS_CHIP = { 'Not contacted': 'bad', 'Unreachable': 'new', 'Reached': '', 'Follow up': 'gold', 'Interested': 'ok', 'Not interested': '' };
+const STATUS_COLOR = { 'Not contacted': 'var(--bad)', 'Unreachable': 'var(--warn)', 'Reached': 'var(--rep)', 'Follow up': 'var(--gold)', 'Interested': 'var(--good)', 'Not interested': 'var(--line2)' };
+const STATUS_HELP = { 'Not contacted': 'no call either way yet', 'Unreachable': 'we called, never answered', 'Reached': 'spoke, no outcome tapped', 'Follow up': 'tagged follow up', 'Interested': 'tagged interested', 'Not interested': 'tagged not interested' };
+/* problems a lead can have — used for weak points, the lead-list filter and the PDF action lists */
+const ISSUES = {
+  missedback: { label: 'Called us, no conversation yet', test: l => (l.missed || 0) > 0 && !((l.answered || 0) > 0) },
+  stale: { label: 'Not called after 24 hours', test: l => !l.touched && l.created && Date.now() - l.created > D },
+  fustale: { label: 'Follow-up gone quiet', test: l => l.status === 'Follow up' && l.last_at && Date.now() - Date.parse(l.last_at) > (S.org.follow_up_days ?? 2) * D },
+  gaveup: { label: 'Unreachable, fewer than 3 tries', test: l => l.status === 'Unreachable' && (l.calls || 0) < 3 && l.last_at && Date.now() - Date.parse(l.last_at) > 2 * D },
+  unreach3: { label: 'Never answered after 3+ tries', test: l => l.status === 'Unreachable' && (l.calls || 0) >= 3 },
+  notag: { label: 'Spoke, outcome not tagged', test: l => l.status === 'Reached' },
+  slow: { label: 'First call took over 24 hours', test: l => l.speedH != null && l.speedH > 24 },
+};
 
 function leadView(l){
   const created = l.lead_created_at ? Date.parse(l.lead_created_at) : null;
@@ -662,6 +827,7 @@ function leadFiltered(){
   const from = LR.from ? Date.parse(LR.from + 'T00:00:00+08:00') : null;
   const to = LR.to ? Date.parse(LR.to + 'T23:59:59+08:00') : null;
   const q = LR.q.trim().toLowerCase();
+  const iss = LR.issue && ISSUES[LR.issue];
   return S.leadRows.map(leadView).filter(l =>
     (!from || (l.created && l.created >= from)) && (!to || (l.created && l.created <= to)) &&
     (LR.course === 'all' || l.courseList.includes(LR.course)) &&
@@ -670,6 +836,7 @@ function leadFiltered(){
     (LR.bd === 'all' || (l.assigned_bd || '—') === LR.bd) &&
     (LR.source === 'all' || (l.source || 'sheet') === LR.source) &&
     (LR.status === 'all' || l.status === LR.status) &&
+    (!iss || iss.test(l)) &&
     (!q || (l.name || '').toLowerCase().includes(q) || (l.phone_last4 || '').includes(q) || (l.campaign || '').toLowerCase().includes(q)));
 }
 function leadStats(L){
@@ -705,86 +872,167 @@ function leadGroups(L, g){
 const fmtH = h => h == null ? '—' : h < 1 ? `${Math.round(h*60)} min` : h < 48 ? `${(Math.round(h*10)/10)} h` : `${Math.round(h/24)} days`;
 const opts = (vals, cur, all, label = v => v) => `<option value="all">${all}</option>` + vals.map(v => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(label(v))}</option>`).join('');
 
-function leadsTab(){
-  const has = S.leadRows.length > 0;
-  const actions = `<div class="actions"><button class="btn" data-act="upload">Upload leads CSV</button>
-      ${has ? `<button class="btn ghost" data-act="lrPdf">Marketing report (PDF)</button><button class="btn ghost" data-act="lrCsv">Lead list (Excel)</button><button class="btn ghost" data-act="lrSumCsv">Summary (Excel)</button>` : ''}
-      <span id="lrMsg" class="hint"></span></div>`;
-  if (!has) return `<section class="card"><h2>Lead report</h2><p class="hint">No leads yet. Upload a CSV export from Meta Leads Center (or any list with names and phone numbers), or connect your Google Sheet.</p>${actions}</section>`;
+/* plain-language verdict for a campaign / ad / course row */
+function verdict(g, st){
+  const teamInt = st.reached ? st.interested / st.reached : 0, teamUn = pct(st.unreachable, st.touched);
+  if (g.n < 5) return ['Too few leads', '', 'Fewer than 5 leads, too early to judge'];
+  if (pct(g.touched, g.n) < 60) return ['Not worked yet', 'new', 'Under 60% contacted. Call these before judging the campaign'];
+  if (g.touched >= 5 && pct(g.unreachable, g.touched) >= Math.max(40, teamUn + 15)) return ['Poor lead quality', 'bad', 'Many of its leads never answer'];
+  if (g.reached >= 5 && g.interested >= 2 && g.interested / g.reached >= teamInt * 1.3) return ['Strong', 'ok', 'More interested leads than average'];
+  if (g.reached >= 5 && g.interested / g.reached < teamInt * 0.5) return ['Low interest', 'bad', 'Leads answer, but few are interested'];
+  return ['Average', '', 'In line with the other campaigns'];
+}
 
+function leadWeak(L, st){
+  const out = [], cnt = k => L.filter(ISSUES[k].test).length, fuDays = S.org.follow_up_days ?? 2;
+  const go = issue => ({ issue, label: 'Show leads' });
+  const n2 = cnt('missedback');
+  if (n2) out.push({ sev: 'high', n: n2, title: `${n2} lead${sx(n2)} called us and we never spoke`,
+    detail: 'They rang the company phone, the call was missed, and no conversation has happened since. These are your warmest leads.', todo: 'Call them back today.', go: go('missedback') });
+  const staleL = L.filter(ISSUES.stale.test), n1 = staleL.length;
+  if (n1) {
+    const oldest = Math.floor((Date.now() - Math.min(...staleL.map(l => l.created))) / D);
+    out.push({ sev: n1 >= 10 || oldest > 3 ? 'high' : 'med', n: n1, title: `${n1} lead${sx(n1)} not called after 24 hours`,
+      detail: `The oldest has waited ${oldest} day${sx(oldest)}. Leads go cold quickly: every day of waiting lowers the chance they pick up.`, todo: 'Call the newest ones first while they still remember filling in the form.', go: go('stale') });
+  }
+  if (st.speedN >= 5 && st.medSpeed > 1) {
+    const sp = L.filter(l => l.speedH != null), fast = sp.filter(l => l.speedH <= 1), slow = sp.filter(l => l.speedH > 24);
+    const rf = pct(fast.filter(l => l.reached).length, fast.length), rs = pct(slow.filter(l => l.reached).length, slow.length);
+    out.push({ sev: st.medSpeed > 24 ? 'high' : 'med', n: fmtH(st.medSpeed), title: `First call takes ${fmtH(st.medSpeed)} on a typical lead`,
+      detail: `Only ${pct(st.within1h, st.speedN)}% of leads were called within an hour of signing up.` + (fast.length >= 5 && slow.length >= 5 && rf > rs + 5 ? ` Leads called within the hour answered ${rf}% of the time, against ${rs}% when we waited over a day.` : ''),
+      todo: 'Aim to call every new lead within 1 hour. Check the sheet every hour, or assign one person to new leads.', go: go('slow') });
+  }
+  const n5 = cnt('fustale');
+  if (n5) out.push({ sev: 'med', n: n5, title: `${n5} follow-up lead${sx(n5)} gone quiet`,
+    detail: `Tagged "Follow up", but nobody has been in touch for more than ${fuDays} days.`, todo: 'Call back or send a WhatsApp reminder.', go: go('fustale') });
+  const n4 = cnt('gaveup');
+  if (n4) out.push({ sev: 'med', n: n4, title: `${n4} unreachable lead${sx(n4)} tried fewer than 3 times`,
+    detail: 'One or two missed attempts is normal: people are at work or driving. Many leads only answer on the 2nd or 3rd try.', todo: 'Try again at a different time of day before giving up.', go: go('gaveup') });
+  const n3 = cnt('unreach3');
+  if (n3) out.push({ sev: pct(n3, st.touched) >= 20 ? 'high' : 'med', n: n3, title: `${n3} lead${sx(n3)} never answered after 3+ calls`,
+    detail: `${pct(n3, st.touched)}% of the leads we contacted. Often wrong numbers or forms filled in by accident, which is a lead-quality signal for marketing.`, todo: 'Send one WhatsApp message, then close them. Share the list with the marketing team.', go: go('unreach3') });
+  const n6 = cnt('notag');
+  if (n6 >= 3) out.push({ sev: 'med', n: n6, title: `${n6} conversations with no outcome`,
+    detail: 'Staff spoke to these leads but did not tap Interested, Follow up or Not interested, so marketing cannot tell whether the lead was any good.', todo: 'Ask staff to tap an outcome after every call. You can still tag them on the phone.', go: go('notag') });
+  const teamUn = pct(st.unreachable, st.touched);
+  const camps = leadGroups(L, 'campaign').filter(g => g.n >= 10 && g.k !== '—');
+  camps.filter(g => g.touched >= 8 && pct(g.unreachable, g.touched) >= Math.max(40, teamUn + 15)).slice(0, 2).forEach(g => out.push({ sev: 'med', n: pct(g.unreachable, g.touched) + '%',
+    title: `"${g.k}" brings hard-to-reach leads`, detail: `${pct(g.unreachable, g.touched)}% of its contacted leads never answered, against ${teamUn}% overall.`,
+    todo: 'Tell marketing: check the targeting, and consider phone-number verification on the form.', go: { set: { campaign: g.k, status: 'Unreachable' }, label: 'Show leads' } }));
+  camps.filter(g => pct(g.touched, g.n) < 60).slice(0, 2).forEach(g => out.push({ sev: 'med', n: pct(g.touched, g.n) + '%',
+    title: `Only ${pct(g.touched, g.n)}% of "${g.k}" leads contacted`, detail: `${g.n - g.touched} of its ${g.n} leads have not been called, so this campaign can't be judged fairly yet.`,
+    todo: 'Work through these before deciding whether the campaign is good.', go: { set: { campaign: g.k, status: 'Not contacted' }, label: 'Show leads' } }));
+  // going well
+  if (st.n >= 10 && pct(st.touched, st.n) >= 90) out.push({ sev: 'good', n: pct(st.touched, st.n) + '%', title: 'Almost every lead contacted', detail: `${st.touched} of ${st.n} leads have had a call.` });
+  if (st.speedN >= 5 && st.medSpeed != null && st.medSpeed <= 1) out.push({ sev: 'good', n: fmtH(st.medSpeed), title: 'Fast first call', detail: `Typical lead is called within ${fmtH(st.medSpeed)} of signing up.` });
+  const best = camps.filter(g => g.reached >= 5 && g.interested >= 2).sort((a,b) => b.interested / b.reached - a.interested / a.reached)[0];
+  if (best && camps.length > 1) out.push({ sev: 'good', n: pct(best.interested, best.reached) + '%', title: `Best campaign: "${best.k}"`, detail: `${best.interested} interested out of ${best.reached} leads we spoke to.`, go: { set: { campaign: best.k }, label: 'Show leads' } });
+  return out.sort(bySev);
+}
+
+function leadsTab(){
+  if (!S.leadRows.length) return `<section class="card"><h2>No leads yet</h2><p class="hint">Upload a CSV export from Meta Leads Center (or any list with names and phone numbers), or connect the Google Sheet.</p><button class="btn" data-act="upload">Upload leads CSV</button></section>`;
   const all = S.leadRows.map(leadView);
   const uniq = f => [...new Set(all.flatMap(f))].filter(Boolean).sort();
-  const L = leadFiltered(), st = leadStats(L);
-  const groups = leadGroups(L, LR.group);
+  const L = leadFiltered(), st = leadStats(L), W = leadWeak(L, st);
+  const counts = STATUS_ORDER.map(k => [k, L.filter(l => l.status === k).length]);
+  const filterOn = JSON.stringify({ ...LR, sort: 0, dir: 0, page: 0, group: 0 }) !== JSON.stringify({ ...LR_DEFAULT, sort: 0, dir: 0, page: 0, group: 0 });
+  const moreOn = LR.from || LR.to || LR.course !== 'all' || LR.campaign !== 'all' || LR.platform !== 'all' || LR.bd !== 'all' || LR.source !== 'all';
+  const stat = (label, val, small) => `<div class="stat"><span>${label}</span><b>${val}</b><small>${small}</small></div>`;
 
-  // per-lead table, sorted + paged
-  const sortVal = l => ({ lead_created_at: l.created || 0, name: (l.name || '').toLowerCase(), status: STATUS_ORDER.indexOf(l.status), speed: l.speedH ?? 1e9,
-    calls: l.calls, answered: l.answered, inbound: l.inbound, talk: l.talk_sec, last: l.last_at ? Date.parse(l.last_at) : 0, campaign: (l.campaign || '').toLowerCase() })[LR.sort];
+  // campaign scorecard
+  const groups = leadGroups(L, LR.group);
+  const gRow = g => { const [v, cls, why] = verdict(g, st); const c = pct(g.touched, g.n);
+    return `<tr><td class="name"><b>${esc(g.k)}</b></td><td class="n">${g.n}</td>
+    <td><div class="bar ${c < 60 ? 'low' : ''}"><i style="width:${c}%"></i></div><div class="pace">${c}%</div></td>
+    <td class="n">${pct(g.reached, g.n)}%</td><td class="n"><b>${g.interested}</b>${g.reached ? ` <span class="pace">${pct(g.interested, g.reached)}%</span>` : ''}</td>
+    <td class="n">${g.touched ? pct(g.unreachable, g.touched) + '%' : '—'}</td><td><span class="chip ${cls}" title="${esc(why)}">${v}</span></td></tr>`; };
+
+  // lead list
+  const sortVal = l => ({ lead_created_at: l.created || 0, name: (l.name || '').toLowerCase(), status: STATUS_ORDER.indexOf(l.status), calls: l.calls || 0, inbound: l.inbound || 0,
+    talk: l.talk_sec || 0, last: l.last_at ? Date.parse(l.last_at) : 0, campaign: (l.campaign || '').toLowerCase() })[LR.sort];
   const sorted = [...L].sort((a,b) => { const x = sortVal(a), y = sortVal(b); return (x > y ? 1 : x < y ? -1 : 0) * LR.dir; });
-  const PAGE = 50, pages = Math.max(1, Math.ceil(sorted.length / PAGE)); LR.page = Math.min(LR.page, pages - 1);
+  const PAGE = 25, pages = Math.max(1, Math.ceil(sorted.length / PAGE)); LR.page = Math.min(LR.page, pages - 1);
   const pageRows = sorted.slice(LR.page * PAGE, LR.page * PAGE + PAGE);
   const th = (k, label, n) => `<th class="${n ? 'n' : ''}"><button class="sortbtn" data-lrsort="${k}">${label}${LR.sort === k ? (LR.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
-  const leadRow = l => `<tr>
-    <td class="who"><b>${esc(l.name || '(no name)')}</b><small>${l.phone_last4 ? '··' + esc(l.phone_last4) + ' · ' : ''}${esc(l.courseList.join(', ') || '')}</small></td>
-    <td><small>${esc(l.campaign || '—')}</small>${l.platform ? `<br><small class="pace">${esc(PLATFORM[l.platform] || l.platform)}${l.ad ? ' · ' + esc(l.ad) : ''}</small>` : ''}</td>
+  const leadRow = l => `<tr class="click" tabindex="0" data-lead="${esc(l.number_hash)}">
+    <td class="who"><b>${esc(l.name || '(no name)')}</b><small>${l.phone_last4 ? '··' + esc(l.phone_last4) : ''}${l.courseList.length ? ' · ' + esc(l.courseList.join(', ')) : ''}</small></td>
+    <td><span class="chip ${STATUS_CHIP[l.status]}">${l.status}</span>${l.waitDays > 1 ? `<div class="pace">waiting ${l.waitDays} days</div>` : ''}</td>
+    <td class="camp"><small>${esc(l.campaign || '—')}</small></td>
     <td>${l.created ? fmtDay(l.created) : '—'}</td>
-    <td><span class="chip ${STATUS_CHIP[l.status]}">${l.status}</span>${l.waitDays != null && l.waitDays > 1 ? `<br><small class="pace">${l.waitDays}d waiting</small>` : ''}</td>
-    <td class="n">${fmtH(l.speedH)}</td>
-    <td class="n">${l.calls || 0}</td>
-    <td class="n">${l.answered || 0}</td>
-    <td class="n">${l.inbound ? `${l.inbound}${l.missed ? ` <small class="pace">(${l.missed} missed)</small>` : ''}` : '0'}</td>
+    <td class="n">${l.calls || 0} <span class="pace">· ${l.answered || 0} answered</span></td>
+    <td class="n">${l.inbound ? `${l.inbound}${l.missed ? ` <span class="pace">· ${l.missed} missed</span>` : ''}` : '<span class="pace">0</span>'}</td>
     <td class="n">${l.talk_sec ? fmtDur(l.talk_sec) : '—'}</td>
-    <td>${l.last_at ? fmtDay(Date.parse(l.last_at)) : '—'}${l.callers ? `<br><small class="pace">${esc(l.callers)}</small>` : ''}</td></tr>`;
-
-  const gRow = g => `<tr><td><b>${esc(g.k)}</b></td><td class="n">${g.n}</td>
-    <td><div class="bar ${pct(g.touched,g.n) < 60 ? 'low' : ''}"><i style="width:${pct(g.touched,g.n)}%"></i></div><div class="pace">${pct(g.touched,g.n)}% contacted</div></td>
-    <td class="n">${pct(g.reached, g.n)}%</td><td class="n"><b>${g.interested}</b></td><td class="n">${pct(g.interested, g.reached)}%</td>
-    <td class="n">${pct(g.unreachable, g.touched)}%</td><td class="n">${fmtH(g.medSpeed)}</td><td class="n">${g.reached ? fmtDur(g.talkPerReached) : '—'}</td><td class="n">${g.calledUs}</td></tr>`;
-
-  const funnel = [['Leads', st.n], ['Contacted', st.touched], ['Reached', st.reached], ['Interested', st.interested]];
+    <td>${l.last_at ? fmtDay(Date.parse(l.last_at)) : '—'}</td></tr>`;
   const batches = Object.values(S.leadRows.filter(l => l.source === 'upload' && l.upload_batch).reduce((m, l) => { (m[l.upload_batch] ||= { b: l.upload_batch, n: 0 }).n++; return m; }, {}));
-  const filterOn = JSON.stringify({...LR, sort: 0, dir: 0, page: 0, group: 0}) !== JSON.stringify({...LR_DEFAULT, sort: 0, dir: 0, page: 0, group: 0});
 
   return `<section class="card">
-    <div class="top"><div><h2>${pct(st.touched, st.n)}% of ${st.n.toLocaleString()} leads contacted · ${st.interested} interested</h2>
-      <p class="hint">Every lead from your Google Sheet and uploads, matched to calls made on CallTrack phones. ${filterOn ? '<b>Filters on.</b>' : 'All leads.'}</p></div></div>
-    <div class="filters">
-      <label>Lead date from<input type="date" data-lrf="from" value="${esc(LR.from)}"></label>
-      <label>to<input type="date" data-lrf="to" value="${esc(LR.to)}"></label>
-      <label>Course<select data-lrf="course">${opts(uniq(l => l.courseList), LR.course, 'All courses')}</select></label>
-      <label>Campaign<select data-lrf="campaign">${opts(uniq(l => [l.campaign]), LR.campaign, 'All campaigns')}</select></label>
-      <label>Platform<select data-lrf="platform">${opts(uniq(l => [l.platform]), LR.platform, 'All platforms', v => PLATFORM[v] || v)}</select></label>
-      <label>Assigned BD<select data-lrf="bd">${opts(uniq(l => [l.assigned_bd]), LR.bd, 'All BDs', v => `${bdName(v)} (${v})`)}</select></label>
-      <label>Status<select data-lrf="status">${opts(STATUS_ORDER, LR.status, 'All statuses')}</select></label>
-      <label>Source<select data-lrf="source">${opts(['sheet','upload'], LR.source, 'Sheet + uploads', v => v === 'sheet' ? 'Google Sheet' : 'CSV uploads')}</select></label>
-      ${filterOn ? '<button class="btn ghost sm" data-act="lrReset" style="align-self:end">Clear filters</button>' : ''}
+    <div class="stats">
+      ${stat('Leads', st.n.toLocaleString(), `${st.notContacted} not called yet`)}
+      ${stat('Contacted', pct(st.touched, st.n) + '%', `${st.touched} called us or were called`)}
+      ${stat('Spoke to', pct(st.reached, st.n) + '%', `${st.reached} answered at least once`)}
+      ${stat('Interested', st.interested, `${pct(st.interested, st.reached)}% of those we spoke to`)}
+      ${stat('First call after', fmtH(st.medSpeed), `typical lead · ${pct(st.within1h, st.speedN)}% within 1 h`)}
     </div>
-    ${actions}
-    <div class="badges" style="margin-top:16px">
-      <div class="badge"><span>CONTACTED</span><b>${st.touched} of ${st.n}</b><small>${pct(st.touched, st.n)}% · ${st.notContacted} not called yet</small></div>
-      <div class="badge"><span>REACHED</span><b>${st.reached}</b><small>${pct(st.reached, st.n)}% of leads answered at least once</small></div>
-      <div class="badge"><span>INTERESTED</span><b>${st.interested}</b><small>${pct(st.interested, st.reached)}% of reached · ${st.follow} follow up</small></div>
-      <div class="badge"><span>SPEED TO FIRST CALL</span><b>${fmtH(st.medSpeed)}</b><small>median · ${pct(st.within1h, st.speedN)}% within 1 h, ${pct(st.within24h, st.speedN)}% within 24 h</small></div>
-      <div class="badge"><span>EFFORT</span><b>${st.attempts} calls · ${fmtDur(st.talk)}</b><small>${(Math.round(st.attemptsPerTouched*10)/10)} calls per contacted lead · ${st.reached ? fmtDur(st.talkPerReached) : '—'} talk per reached lead</small></div>
-      <div class="badge"><span>LEADS WHO CALLED US</span><b>${st.calledUs}</b><small>${st.inbound} inbound calls · ${st.unreach3} unreachable after 3+ tries</small></div>
-    </div>
-    <div class="funnel">${funnel.map(([k, v], i) => `<div class="frow"><span>${k}</span><div class="bar"><i style="width:${pct(v, st.n)}%;background:${['var(--rep)','var(--gold)','#3B82F6','var(--good)'][i]}"></i></div><b>${v}</b><small class="pace">${pct(v, st.n)}%</small></div>`).join('')}</div>
-    <div class="statusrow">${STATUS_ORDER.map(k => `<button class="chip ${LR.status === k ? 'new' : ''}" data-lrstatus="${LR.status === k ? 'all' : k}">${k}: ${L.filter(l => l.status === k).length}</button>`).join('')}</div>
+    <div class="sbar" aria-hidden="true">${counts.map(([k, v]) => v ? `<i style="flex:${v};background:${STATUS_COLOR[k]}" title="${k}: ${v}"></i>` : '').join('')}</div>
+    <div class="slegend">${counts.map(([k, v]) => `<button data-lrstatus="${LR.status === k ? 'all' : k}" class="${LR.status === k ? 'on' : ''}" title="${STATUS_HELP[k]}"><i style="background:${STATUS_COLOR[k]}"></i>${k} <b>${v}</b></button>`).join('')}</div>
+    ${filterOn ? `<p class="hint" style="margin:14px 0 0">Showing ${esc(filterLabel())}${LR.issue ? ' · ' + esc(ISSUES[LR.issue].label) : ''}. <button class="btn link" data-act="lrReset">Show all leads</button></p>` : ''}
   </section>
 
-  <section class="card"><div class="top"><div><h2>For the marketing team</h2><p class="hint">Which campaigns, ads and courses bring leads that answer and show interest. "Unreachable" = we tried but nobody ever answered (a lead-quality signal).</p></div>
-    <label class="hint">Group by <select data-lrf="group">${Object.entries(GROUPS).map(([k,v]) => `<option value="${k}" ${LR.group === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
-    <div class="scroll"><table class="stack"><thead><tr><th>${GROUPS[LR.group]}</th><th class="n">Leads</th><th>Contacted</th><th class="n">Reached</th><th class="n">Interested</th><th class="n">Interest rate</th><th class="n">Unreachable</th><th class="n">1st call (median)</th><th class="n">Talk / reached</th><th class="n">Called us</th></tr></thead>
-    <tbody>${groups.map(gRow).join('')}</tbody></table></div></section>
+  <section class="card"><div class="sechead"><div><h2>Weak points</h2><p class="hint">What is holding back results${filterOn ? ' for these leads' : ''}, biggest first.</p></div></div>
+    ${issuesHtml(W, 'Nothing stands out. Nice work.')}</section>
 
-  <section class="card"><div class="top"><div><h2>Every lead (${sorted.length.toLocaleString()})</h2><p class="hint">Click a column to sort. "Our calls" = outgoing attempts; "Lead called us" = their calls to us (missed in brackets).</p></div>
-    <input data-lrf="q" placeholder="Search name, last 4 digits, campaign" value="${esc(LR.q)}" aria-label="Search leads" style="min-width:260px"></div>
-    <div class="scroll"><table class="stack"><thead><tr>${th('name','Lead')}${th('campaign','Campaign / ad')}${th('lead_created_at','Lead date')}${th('status','Status')}${th('speed','1st call after',1)}${th('calls','Our calls',1)}${th('answered','Answered',1)}${th('inbound','Lead called us',1)}${th('talk','Talk time',1)}${th('last','Last contact')}</tr></thead>
-    <tbody>${pageRows.map(leadRow).join('') || '<tr><td colspan="10">No leads match these filters.</td></tr>'}</tbody></table></div>
-    <div class="actions" style="margin-top:12px"><button class="btn ghost sm" data-lrpage="-1" ${LR.page === 0 ? 'disabled' : ''}>← Previous</button><span class="hint">Page ${LR.page + 1} of ${pages}</span><button class="btn ghost sm" data-lrpage="1" ${LR.page >= pages - 1 ? 'disabled' : ''}>Next →</button></div></section>
+  <section class="card"><div class="sechead"><div><h2>Which ${GROUPS[LR.group].toLowerCase()}s bring good leads</h2>
+      <p class="hint">Hover a verdict for the reason. <b>Never answered</b> = share of contacted leads who never picked up, a lead-quality signal.</p></div>
+    <label class="inline">Group by <select data-lrf="group">${Object.entries(GROUPS).map(([k, v]) => `<option value="${k}" ${LR.group === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>${GROUPS[LR.group]}</th><th class="n">Leads</th><th>Contacted</th><th class="n">Spoke to</th><th class="n">Interested</th><th class="n">Never answered</th><th>Verdict</th></tr></thead>
+    <tbody>${groups.map(gRow).join('')}</tbody></table></div>
+    <div class="actions" style="margin-top:14px"><button class="btn ghost sm" data-act="lrSumCsv">Download this table (Excel)</button></div></section>
 
-  ${batches.length ? `<section class="card"><h2>CSV uploads</h2><p class="hint">Leads added by upload. Undo removes only that upload's leads (leads also in the Google Sheet stay).</p>
-    <div class="scroll"><table><tbody>${batches.map(b => `<tr><td>${esc(b.b)}</td><td class="n">${b.n} leads</td><td class="n"><button class="btn ghost sm" data-batch="${esc(b.b)}">Undo upload</button></td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
+  <section class="card" id="leadList"><div class="sechead"><div><h2>Lead list <span class="pace">${sorted.length.toLocaleString()}</span></h2><p class="hint">Click a lead to see everything about it.</p></div></div>
+    <div class="toolbar">
+      <input type="search" data-lrf="q" placeholder="Search name or last 4 digits" value="${esc(LR.q)}" aria-label="Search leads">
+      <select data-lrf="status" aria-label="Status">${opts(STATUS_ORDER, LR.status, 'Any status')}</select>
+      <select data-lrf="issue" aria-label="Problem"><option value="">Any problem</option>${Object.entries(ISSUES).map(([k, x]) => `<option value="${k}" ${LR.issue === k ? 'selected' : ''}>${x.label}</option>`).join('')}</select>
+      ${filterOn ? '<button class="btn ghost sm" data-act="lrReset">Clear filters</button>' : ''}
+      <details class="more" ${moreOn ? 'open' : ''}><summary>More filters</summary><div class="filters">
+        <label>Lead date from<input type="date" data-lrf="from" value="${esc(LR.from)}"></label>
+        <label>to<input type="date" data-lrf="to" value="${esc(LR.to)}"></label>
+        <label>Course<select data-lrf="course">${opts(uniq(l => l.courseList), LR.course, 'All courses')}</select></label>
+        <label>Campaign<select data-lrf="campaign">${opts(uniq(l => [l.campaign]), LR.campaign, 'All campaigns')}</select></label>
+        <label>Platform<select data-lrf="platform">${opts(uniq(l => [l.platform]), LR.platform, 'All platforms', v => PLATFORM[v] || v)}</select></label>
+        <label>Assigned BD<select data-lrf="bd">${opts(uniq(l => [l.assigned_bd]), LR.bd, 'All BDs', v => `${bdName(v)} (${v})`)}</select></label>
+        <label>Source<select data-lrf="source">${opts(['sheet', 'upload'], LR.source, 'Sheet and uploads', v => v === 'sheet' ? 'Google Sheet' : 'CSV uploads')}</select></label>
+      </div></details>
+    </div>
+    <div class="scroll"><table class="stack"><thead><tr>${th('name', 'Lead')}${th('status', 'Status')}${th('campaign', 'Campaign')}${th('lead_created_at', 'Came in')}${th('calls', 'Our calls', 1)}${th('inbound', 'Their calls', 1)}${th('talk', 'Talk', 1)}${th('last', 'Last contact')}</tr></thead>
+    <tbody>${pageRows.map(leadRow).join('') || '<tr><td colspan="8">No leads match these filters.</td></tr>'}</tbody></table></div>
+    ${pages > 1 ? `<div class="pager"><button class="btn ghost sm" data-lrpage="-1" ${LR.page === 0 ? 'disabled' : ''}>← Previous</button><span class="pace">Page ${LR.page + 1} of ${pages}</span><button class="btn ghost sm" data-lrpage="1" ${LR.page >= pages - 1 ? 'disabled' : ''}>Next →</button></div>` : ''}
+  </section>
+
+  ${batches.length ? `<details class="card"><summary><h2>CSV uploads</h2> <span class="pace">${batches.length}</span></summary><p class="hint" style="margin-top:8px">Undo removes only that upload's leads. Leads that are also in the Google Sheet stay.</p>
+    <div class="scroll"><table><tbody>${batches.map(b => `<tr><td>${esc(b.b)}</td><td class="n">${b.n} leads</td><td class="n"><button class="btn ghost sm" data-batch="${esc(b.b)}">Undo upload</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+}
+
+function leadDetail(h){
+  const l = S.leadRows.map(leadView).find(x => x.number_hash === h); if (!l) return;
+  const kv = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
+  const dt = s => s ? `${fmtDay(Date.parse(s))} ${fmtTime(Date.parse(s))}` : '—';
+  const cs = S.calls.filter(c => c.number_hash === h).slice().reverse();
+  const dirTxt = { outgoing: 'We called', incoming: 'They called', missed: 'They called (missed)', rejected: 'Rejected' };
+  const oc = { interested: '<span class="chip ok">Interested</span>', follow_up: '<span class="chip gold">Follow up</span>', not_interested: '<span class="chip">Not interested</span>' };
+  const flags = Object.values(ISSUES).filter(x => x.test(l)).map(x => `<span class="chip bad">${x.label}</span>`).join(' ');
+  openModal(`<div class="eyebrow">${esc(l.campaign || 'Lead')}</div>
+    <h2 style="font-size:24px;font-weight:300;letter-spacing:-.02em;margin:4px 0 6px">${esc(l.name || '(no name)')} <span class="chip ${STATUS_CHIP[l.status]}" style="vertical-align:middle">${l.status}</span></h2>
+    <p class="hint">${l.phone_last4 ? 'Phone ending ' + esc(l.phone_last4) + ' · ' : ''}${esc(l.courseList.join(', ') || 'No course')}${l.city ? ' · ' + esc(l.city) : ''}</p>
+    ${flags ? `<div class="actions">${flags}</div>` : ''}
+    <div class="kv">${kv('Came in', l.created ? `${fmtDay(l.created)} ${fmtTime(l.created)}` : '—')}${kv('First call after', fmtH(l.speedH))}${kv('Our calls', `${l.calls || 0} (${l.out_answered || 0} answered)`)}
+      ${kv('Their calls', `${l.inbound || 0}${l.missed ? ` (${l.missed} missed)` : ''}`)}${kv('Total talk', l.talk_sec ? fmtDur(l.talk_sec) : '—')}${kv('Last contact', dt(l.last_at))}
+      ${kv('Called by', esc(l.callers || '—'))}${kv('Assigned BD', l.assigned_bd ? esc(bdName(l.assigned_bd)) : '—')}${kv('Platform', esc(PLATFORM[l.platform] || l.platform || '—'))}
+      ${kv('Ad set', esc(l.adset || '—'))}${kv('Ad', esc(l.ad || '—'))}${kv('Source', l.source === 'upload' ? 'CSV upload' : 'Google Sheet')}</div>
+    ${cs.length ? `<h3 style="margin-top:18px">Calls</h3><div class="scroll" style="max-height:40vh"><table><thead><tr><th>When</th><th>Type</th><th>Staff</th><th class="n">Length</th><th>Outcome</th></tr></thead><tbody>
+      ${cs.map(c => `<tr><td>${fmtDay(T(c))} ${fmtTime(T(c))}</td><td>${dirTxt[c.direction] || c.direction}</td><td>${esc(c.staff_name || '')}</td><td class="n">${c.duration_sec ? fmtDur(c.duration_sec) : '—'}</td><td>${oc[c.outcome] || ''}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="hint" style="margin-top:14px">Call-by-call history shows here for calls in the period loaded on the dashboard.</p>'}`);
 }
 
 /* ---------------- CSV upload ---------------- */
@@ -971,106 +1219,83 @@ async function leadPdf(){
   } catch (e) { msg.className = e?.code === 'declined' ? 'hint' : 'err'; msg.textContent = e?.code === 'declined' ? 'Cancelled.' : 'Could not create the PDF: ' + (e?.message || e); }
 }
 function buildLeadPDF(){
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const W = 210, M0 = 14, CW = W - 2*M0;
-  const L = leadFiltered(), st = leadStats(L);
-  let y = 0;
-  const ensure = h => { if (y + h > 280) { doc.addPage(); y = 18; } };
-  const section = (title, sub) => {
-    ensure(24); y += 6;
-    doc.setFillColor(...GOLD); doc.rect(M0, y - 4.2, 3, 5.5, 'F');
-    doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...INK); doc.text(title, M0 + 6, y);
-    if (sub) { doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED); const ls = doc.splitTextToSize(sub, CW - 6); doc.text(ls, M0 + 6, y + 5); y += 4.2 * ls.length; }
-    y += 4;
-  };
-  const table = (head, body, cols, cell) => {
-    doc.autoTable({ startY: y, head: [head], body, margin: { left: M0, right: M0 }, theme: 'plain',
-      styles: { font: 'helvetica', fontSize: 7.8, textColor: INK, cellPadding: 1.6, lineColor: LINE, lineWidth: { bottom: 0.2 }, overflow: 'linebreak' },
-      headStyles: { fillColor: NAVY, textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.3 },
-      alternateRowStyles: { fillColor: [247,249,252] }, columnStyles: cols || {}, didParseCell: cell });
-    y = doc.lastAutoTable.finalY + 4;
-  };
-  const R = { halign: 'right' };
+  const k = pdfKit();
+  const L = leadFiltered(), st = leadStats(L), Wk = leadWeak(L, st);
+  const bad = Wk.filter(isWeak), good = Wk.filter(x => x.sev === 'good');
+  const R_ = { halign: 'right' };
 
-  // header
-  doc.setFillColor(...NAVY); doc.rect(0, 0, W, 44, 'F'); doc.setFillColor(...GOLD); doc.rect(0, 44, W, 1.6, 'F');
-  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...GOLD);
-  doc.text(`${(S.org.org_name || 'PUMO').toUpperCase()}  ·  LEAD FOLLOW-UP REPORT`, M0, 13);
-  doc.setFontSize(20); doc.setTextColor(255,255,255);
-  doc.text(`${pct(st.touched, st.n)}% of ${st.n} leads contacted · ${st.interested} interested`, M0, 25);
-  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(201,211,227);
-  doc.text(doc.splitTextToSize(filterLabel(), CW)[0], M0, 32);
-  doc.text(`Generated ${fmtDay(Date.now())} at ${fmtTime(Date.now())} · calls matched by scrambled phone number (no recordings)`, M0, 38);
-  y = 52;
+  // page 1 — the story in one page
+  k.cover(`${S.org.org_name || 'PUMO'} · Lead follow-up report`, `How we followed up ${st.n.toLocaleString()} leads`,
+    `${filterLabel()}${LR.issue ? ' · ' + ISSUES[LR.issue].label : ''}  ·  Generated ${fmtDay(Date.now())} at ${fmtTime(Date.now())}  ·  Calls matched by scrambled phone number, no recordings`);
+  k.callout('Summary', `We contacted ${pct(st.touched, st.n)}% of leads and spoke to ${pct(st.reached, st.n)}%. ${st.interested} ${st.interested === 1 ? 'lead is' : 'leads are'} interested so far` +
+    `${st.reached ? ` (${pct(st.interested, st.reached)}% of those we spoke to)` : ''}. ` + (bad[0] ? `Biggest weak point: ${lc1(bad[0].title)}.` : 'No major weak points.'));
+  k.tiles([
+    ['Leads', st.n.toLocaleString(), `${st.notContacted} not called yet`, st.notContacted ? 'bad' : 'good'],
+    ['Contacted', pct(st.touched, st.n) + '%', `${st.touched} called us or were called`],
+    ['Spoke to', pct(st.reached, st.n) + '%', `${st.reached} answered at least once`],
+    ['Interested', String(st.interested), `${pct(st.interested, st.reached)}% of those we spoke to`, 'good'],
+    ['First call after', fmtH(st.medSpeed), `typical lead · ${pct(st.within1h, st.speedN)}% within 1 hour`],
+    ['Call attempts', st.attempts.toLocaleString(), `${Math.round(st.attemptsPerTouched * 10) / 10} per contacted lead`],
+    ['Talk time', fmtDur(st.talk), `${st.reached ? fmtDur(st.talkPerReached) : '—'} per lead spoken to`],
+    ['Leads who called us', String(st.calledUs), `${st.inbound} calls from leads`]]);
+  k.h2('Where every lead stands', 'Each lead is counted once, by where it is now.');
+  k.statusBar(STATUS_ORDER.map(s => [s, L.filter(l => l.status === s).length, PDF_STATUS[s]]));
+  k.h2('Weak points', bad.length ? 'Biggest problems first. Each comes with a next step.' : 'Nothing stands out.');
+  k.issues(bad.slice(0, 8));
+  if (good.length) { k.h2('Working well'); k.issues(good); }
 
-  const k = [['Leads', String(st.n), `${st.notContacted} not called yet`], ['Contacted', `${pct(st.touched, st.n)}%`, `${st.touched} leads`],
-    ['Reached', `${pct(st.reached, st.n)}%`, `${st.reached} answered at least once`], ['Interested', String(st.interested), `${pct(st.interested, st.reached)}% of reached`],
-    ['Speed to 1st call', fmtH(st.medSpeed), `median · ${pct(st.within24h, st.speedN)}% within 24 h`], ['Leads who called us', String(st.calledUs), `${st.inbound} inbound calls`]];
-  const bw = (CW - 8) / 3, bh = 21;
-  k.forEach(([l, v, sub], i) => {
-    const x = M0 + (i%3)*(bw + 4), yy = y + Math.floor(i/3)*(bh + 4);
-    doc.setFillColor(i === 3 ? 255 : 244, i === 3 ? 248 : 246, i === 3 ? 225 : 250); doc.roundedRect(x, yy, bw, bh, 2, 2, 'F');
-    if (i === 3) { doc.setFillColor(...GOLD); doc.rect(x, yy, 1.4, bh, 'F'); }
-    doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(l, x + 4, yy + 6);
-    doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...INK); doc.text(v, x + 4, yy + 13.5);
-    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(sub, x + 4, yy + 18.3);
+  // page 2 — for the marketing team
+  k.page();
+  k.h2('Which campaigns bring good leads', 'Each row is one campaign. Read across: how many leads, how many we reached, how many are interested, and how many never picked up. The verdict sums it up.');
+  const gHead = first => [first, 'Leads', 'Contacted', 'Spoke to', 'Interested', 'Never answered', 'Verdict'];
+  const gBody = rows => rows.map(g => [g.k, g.n, `${pct(g.touched, g.n)}%`, `${pct(g.reached, g.n)}%`, `${g.interested}${g.reached ? `  (${pct(g.interested, g.reached)}%)` : ''}`, g.touched ? `${pct(g.unreachable, g.touched)}%` : '—', verdict(g, st)[0]]);
+  const gCols = { 0: { fontStyle: 'bold', cellWidth: 54 }, 1: R_, 2: R_, 3: R_, 4: R_, 5: R_, 6: { fontStyle: 'bold', cellWidth: 27 } };
+  const vColor = d => { if (d.section !== 'body' || d.column.index !== 6) return; const v = d.cell.raw;
+    d.cell.styles.textColor = v === 'Strong' ? GREEN : (v === 'Poor lead quality' || v === 'Low interest') ? RED : v === 'Not worked yet' ? AMBER : MUTED; };
+  k.table(gHead('Campaign'), gBody(leadGroups(L, 'campaign').slice(0, 30)), gCols, vColor);
+  k.note('Verdicts: Strong = more interested leads than average. Low interest = leads answer but few want the course. Poor lead quality = many leads never answer (wrong numbers, accidental sign-ups). Not worked yet = under 60% contacted, so too early to judge. Interested % = share of the leads we spoke to.');
+  [['platform', 'By platform', 'Platform'], ['course', 'By course', 'Course'], ['adset', 'By ad set', 'Ad set'], ['ad', 'By ad', 'Ad']].forEach(([g, title, first]) => {
+    const rows = leadGroups(L, g); if (!rows.length || (rows.length === 1 && rows[0].k === '—')) return;
+    k.h2(title); k.table(gHead(first), gBody(rows.slice(0, 15)), gCols, vColor);
   });
-  y += 2*bh + 8;
 
-  // funnel
-  section('Lead funnel', 'How far leads get: contacted (we called or they called us), reached (at least one answered call), interested (latest tag).');
-  const fun = [['Leads', st.n, NAVY2], ['Contacted', st.touched, GOLD], ['Reached', st.reached, [59,130,246]], ['Interested', st.interested, GREEN]];
-  fun.forEach(([lbl, v, col]) => {
-    ensure(8);
-    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...INK); doc.text(lbl, M0, y + 3.6);
-    doc.setFillColor(232,237,244); doc.rect(M0 + 26, y, CW - 52, 5, 'F');
-    doc.setFillColor(...col); doc.rect(M0 + 26, y, (CW - 52) * (st.n ? v / st.n : 0), 5, 'F');
-    doc.setFont('helvetica','bold'); doc.text(`${v}  (${pct(v, st.n)}%)`, W - M0, y + 3.6, { align: 'right' });
-    y += 7.5;
-  });
-  y += 2;
-  doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
-  doc.text(`Status: ${STATUS_ORDER.map(s => `${s} ${L.filter(l => l.status === s).length}`).join(' · ')}`, M0, y); y += 6;
-
-  const gHead = ['', 'Leads', 'Contacted', 'Reached', 'Interested', 'Interest rate', 'Unreachable', '1st call (median)', 'Talk / reached'];
-  const gBody = arr => arr.map(g => [g.k, g.n, `${pct(g.touched, g.n)}%`, `${pct(g.reached, g.n)}%`, g.interested, `${pct(g.interested, g.reached)}%`, `${pct(g.unreachable, g.touched)}%`, fmtH(g.medSpeed), g.reached ? fmtDur(g.talkPerReached) : '—']);
-  const gCols = { 0: { fontStyle: 'bold', cellWidth: 52 }, 1: R, 2: R, 3: R, 4: { halign: 'right', fontStyle: 'bold' }, 5: R, 6: R, 7: R, 8: R };
-  const redIfHigh = d => { if (d.section === 'body' && d.column.index === 6 && parseInt(d.cell.raw) >= 50) d.cell.styles.textColor = RED; };
-  [['campaign', 'By campaign'], ['adset', 'By ad set'], ['ad', 'By ad'], ['course', 'By course'], ['platform', 'By platform']].forEach(([g, title]) => {
-    const rows = leadGroups(L, g);
-    if (rows.length <= 1 && rows[0]?.k === '—') return;
-    section(title, g === 'campaign' ? 'Interest rate = interested ÷ reached. Unreachable = share of contacted leads who never answered — high values point to low-quality leads or wrong numbers.' : null);
-    gHead[0] = GROUPS[g]; table([...gHead], gBody(rows.slice(0, 30)), gCols, redIfHigh);
-  });
-  section('By lead week', 'Leads grouped by the week they came in. Older weeks should be close to 100% contacted.');
-  gHead[0] = 'Week'; table([...gHead], gBody(leadGroups(L, 'week').slice(0, 12)), gCols, redIfHigh);
-
-  // speed to lead buckets
-  const sp = L.map(l => l.speedH).filter(v => v != null);
-  const buckets = [['Within 1 hour', v => v <= 1], ['1–4 hours', v => v > 1 && v <= 4], ['4–24 hours', v => v > 4 && v <= 24], ['1–3 days', v => v > 24 && v <= 72], ['Over 3 days', v => v > 72]];
-  section('Speed to first call', `Time from the lead arriving to our first call, for ${sp.length} leads with a lead date. Leads called within the hour answer far more often.`);
-  table(['When we first called', 'Leads', 'Share', 'Reached', 'Interested'],
-    buckets.map(([lbl, f]) => { const g = L.filter(l => l.speedH != null && f(l.speedH)); return [lbl, g.length, `${pct(g.length, sp.length)}%`, `${pct(g.filter(l => l.reached).length, g.length)}%`, g.filter(l => l.status === 'Interested').length]; }),
-    { 0: { fontStyle: 'bold' }, 1: R, 2: R, 3: R, 4: R });
-
-  // per-lead appendix
-  const list = [...L].sort((a,b) => (b.created || 0) - (a.created || 0));
-  section(`Lead list (${list.length}${list.length > 400 ? ', newest 400 shown' : ''})`, 'Our calls = attempts we made · Answered = connected calls either way · Called us = calls from the lead (missed in brackets).');
-  table(['Lead', 'Course', 'Campaign', 'Lead date', 'Status', '1st call', 'Our calls', 'Answ.', 'Called us', 'Talk'],
-    list.slice(0, 400).map(l => [`${l.name || '(no name)'}${l.phone_last4 ? ' ··' + l.phone_last4 : ''}`, l.courseList.join(', '), l.campaign || '—', l.created ? fmtDay(l.created) : '—', l.status, fmtH(l.speedH),
-      l.calls || 0, l.answered || 0, `${l.inbound || 0}${l.missed ? ' (' + l.missed + ')' : ''}`, l.talk_sec ? fmtDur(l.talk_sec) : '—']),
-    { 0: { fontStyle: 'bold', cellWidth: 30 }, 1: { cellWidth: 20 }, 2: { cellWidth: 32 }, 5: R, 6: R, 7: R, 8: R, 9: R },
-    d => { if (d.section === 'body' && d.column.index === 4) { const v = d.cell.raw; d.cell.styles.textColor = v === 'Interested' ? GREEN : v === 'Not contacted' ? RED : INK; d.cell.styles.fontStyle = v === 'Interested' || v === 'Not contacted' ? 'bold' : 'normal'; } });
-
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i); doc.setDrawColor(...LINE); doc.line(M0, 287, W - M0, 287);
-    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
-    doc.text('PUMO CallTrack · Lead follow-up report · call metadata only, no recordings', M0, 291.5);
-    doc.text(`Page ${i} of ${pages}`, W - M0, 291.5, { align: 'right' });
+  const sp = L.filter(l => l.speedH != null);
+  if (sp.length) {
+    const buckets = [['Within 1 hour', v => v <= 1], ['1 to 4 hours', v => v > 1 && v <= 4], ['4 to 24 hours', v => v > 4 && v <= 24], ['1 to 3 days', v => v > 24 && v <= 72], ['Over 3 days', v => v > 72]];
+    k.h2('Speed to first call', `How long leads waited for our first call (${sp.length} leads with a sign-up time). The bar shows how many leads; the right side shows how many of them we managed to speak to.`);
+    k.hbars(buckets.map(([lbl, f], i) => { const g = sp.filter(l => f(l.speedH)); return [lbl, g.length, `${g.length} leads · ${pct(g.filter(l => l.reached).length, g.length)}% spoke to`, i === 0 ? GREEN : i === 1 ? [92,170,120] : i === 2 ? GOLD : i === 3 ? [221,145,0] : RED]; }), { labelW: 30, rightW: 50 });
   }
-  return doc;
+
+  // page 3 — what to do now
+  k.page();
+  k.h2('Leads that need action now', 'Hand these lists to the team. The Excel export has every lead with all columns.');
+  const nm = l => `${l.name || '(no name)'}${l.phone_last4 ? '  ··' + l.phone_last4 : ''}`;
+  const last = l => l.last_at ? fmtDay(Date.parse(l.last_at)) : '—';
+  let any = false;
+  const act = (title, key, head, row, sortFn, cols) => {
+    const arr = L.filter(ISSUES[key].test).sort(sortFn); if (!arr.length) return; any = true;
+    k.h3(`${title}  (${arr.length})`);
+    k.table(head, arr.slice(0, 40).map(row), { 0: { fontStyle: 'bold', cellWidth: 44 }, ...(cols || {}) });
+    if (arr.length > 40) k.note(`+ ${arr.length - 40} more. See Leads → Lead list on the dashboard, filter "${ISSUES[key].label}".`);
+  };
+  act('They called us, but we never spoke', 'missedback', ['Lead', 'Course', 'Campaign', 'Their calls', 'Last contact'], l => [nm(l), l.courseList.join(', '), l.campaign || '—', `${l.inbound} (${l.missed} missed)`, last(l)], (a, b) => Date.parse(b.last_at || 0) - Date.parse(a.last_at || 0), { 3: R_ });
+  act('Not called yet (waiting over 24 hours)', 'stale', ['Lead', 'Course', 'Campaign', 'Came in', 'Waiting'], l => [nm(l), l.courseList.join(', '), l.campaign || '—', fmtDay(l.created), `${l.waitDays} day${sx(l.waitDays)}`], (a, b) => b.created - a.created, { 4: { halign: 'right', textColor: RED } });
+  act('Follow-ups gone quiet', 'fustale', ['Lead', 'Course', 'Campaign', 'Last contact', 'Called by'], l => [nm(l), l.courseList.join(', '), l.campaign || '—', last(l), l.callers || '—'], (a, b) => Date.parse(a.last_at) - Date.parse(b.last_at));
+  act('Tried fewer than 3 times, never answered', 'gaveup', ['Lead', 'Course', 'Campaign', 'Our calls', 'Last try'], l => [nm(l), l.courseList.join(', '), l.campaign || '—', l.calls, last(l)], (a, b) => Date.parse(b.last_at) - Date.parse(a.last_at), { 3: R_ });
+  act('Never answered after 3+ calls (share with marketing)', 'unreach3', ['Lead', 'Course', 'Campaign', 'Our calls', 'Last try'], l => [nm(l), l.courseList.join(', '), l.campaign || '—', l.calls, last(l)], (a, b) => b.calls - a.calls, { 3: R_ });
+  if (!any) k.note('No leads need urgent action.');
+
+  k.glossary([
+    ['Contacted', 'We called the lead, or the lead called us.'],
+    ['Spoke to', `At least one answered call (${S.org.short_call_sec ?? 10} seconds or longer), either direction.`],
+    ['Interested', 'The latest outcome staff tapped after a call with this lead.'],
+    ['Not contacted', 'No call either way yet.'],
+    ['Unreachable / Never answered', 'We called but the lead has never picked up.'],
+    ['First call after', 'Time from the lead signing up to our first call. "Typical" is the median.'],
+    ['Their calls', 'Calls the lead made to us. "Missed" = we did not pick up.'],
+    ['Verdict', 'A one-word summary for each campaign, ad or course. See the note under the campaign table.']]);
+  k.finish('Lead follow-up report');
+  return k.doc;
 }
 
 function staffTab(){
@@ -1202,154 +1427,216 @@ function summaryText(M){
   return L.filter(x => x !== null).join('\n');
 }
 
-const NAVY = [11,31,58], NAVY2 = [22,48,90], GOLD = [255,191,0], INK = [11,31,58], MUTED = [91,107,130], LINE = [226,231,239], RED = [198,40,40], GREEN = [15,138,75];
-function buildPDF(){
+/* ---------------- PDF toolkit (shared by both reports) ---------------- */
+const NAVY = [11,31,58], NAVY2 = [22,48,90], GOLD = [255,191,0], INK = [11,31,58], INK2 = [39,57,81], MUTED = [100,116,141], LINE = [227,232,238], SOFT = [246,249,252],
+  RED = [198,40,40], REDBG = [253,236,236], AMBER = [161,92,0], AMBERBG = [255,244,219], GREEN = [14,122,68], GREENBG = [230,246,238], SLATE = [157,176,203], PALE = [197,206,218];
+const PDF_STATUS = { 'Not contacted': RED, 'Unreachable': [221,145,0], 'Reached': SLATE, 'Follow up': GOLD, 'Interested': GREEN, 'Not interested': PALE };
+const PDF_SEV = { high: [RED, REDBG, 'FIX NOW'], med: [AMBER, AMBERBG, 'WATCH'], tip: [NAVY2, [237,241,246], 'TIP'], good: [GREEN, GREENBG, 'GOING WELL'] };
+function pdfKit(){
   const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({unit:'mm', format:'a4'});
-  const W = 210, M0 = 14, CW = W - 2*M0;
-  const R = compute(), t = R.tot, isToday = S.range === 'today', Wk = scorecard();
-  let y = 0;
-  const ensure = h => { if (y + h > 280) { doc.addPage(); y = 18; } };
-  const section = (title, sub) => {
-    ensure(22); y += 6;
-    doc.setFillColor(...GOLD); doc.rect(M0, y - 4.2, 3, 5.5, 'F');
-    doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...INK); doc.text(title, M0 + 6, y);
-    if (sub) { doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text(sub, M0 + 6, y + 5); y += 5; }
-    y += 4;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, M0 = 16, CW = W - 2*M0, BOTTOM = 274;
+  const k = { doc, W, M0, CW, y: 22 };
+  const font = (style, size, color) => { doc.setFont('helvetica', style); doc.setFontSize(size); doc.setTextColor(...color); };
+  k.ensure = h => { if (k.y + h > BOTTOM) { doc.addPage(); k.y = 22; } };
+  k.page = () => { doc.addPage(); k.y = 22; };
+  k.cover = (eyebrow, title, sub) => {
+    doc.setFillColor(...NAVY); doc.rect(0, 0, W, 8, 'F'); doc.setFillColor(...GOLD); doc.rect(0, 8, W, 1.2, 'F');
+    font('bold', 8.5, MUTED); doc.text(eyebrow.toUpperCase(), M0, 22, { charSpace: 0.35 });
+    font('normal', 25, INK); const t = doc.splitTextToSize(title, CW); doc.text(t, M0, 34);
+    const y = 34 + (t.length - 1) * 10;
+    font('normal', 9.3, MUTED); const s = doc.splitTextToSize(sub, CW); doc.text(s, M0, y + 7.5);
+    k.y = y + 7.5 + s.length * 4.4 + 5;
   };
-  const table = (head, body, opts = {}) => {
-    doc.autoTable({ startY: y, head: [head], body, margin: {left: M0, right: M0}, theme: 'plain',
-      styles: {font:'helvetica', fontSize: 8.5, textColor: INK, cellPadding: {top:2, bottom:2, left:2, right:2}, lineColor: LINE, lineWidth: {bottom: 0.2}},
-      headStyles: {fillColor: NAVY, textColor: [255,255,255], fontStyle: 'bold', fontSize: 8},
-      alternateRowStyles: {fillColor: [247,249,252]},
-      columnStyles: opts.cols || {}, didParseCell: opts.cell, ...opts.extra });
-    y = doc.lastAutoTable.finalY + 4;
+  k.h2 = (title, explain) => {
+    font('normal', 9.3, INK2); const ls = explain ? doc.splitTextToSize(explain, CW) : [];
+    k.ensure(22 + ls.length * 4.4); k.y += 7;
+    font('bold', 13.5, INK); doc.text(title, M0, k.y);
+    doc.setDrawColor(...GOLD); doc.setLineWidth(0.9); doc.line(M0, k.y + 2.6, M0 + 10, k.y + 2.6); doc.setLineWidth(0.2);
+    k.y += 8;
+    if (ls.length) { font('normal', 9.3, INK2); doc.text(ls, M0, k.y); k.y += ls.length * 4.4 + 2; }
   };
-
-  // --- header band
-  doc.setFillColor(...NAVY); doc.rect(0, 0, W, 44, 'F');
-  doc.setFillColor(...GOLD); doc.rect(0, 44, W, 1.6, 'F');
-  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...GOLD);
-  doc.text(`${(S.org.org_name || 'PUMO').toUpperCase()}  ·  CALL ACTIVITY REPORT`, M0, 13);
-  doc.setFontSize(22); doc.setTextColor(255,255,255);
-  doc.text(`${t.calls.toLocaleString()} calls ${isToday ? 'so far today' : S.range === 'yesterday' ? 'yesterday' : rangeLabel().toLowerCase()}`, M0, 25);
-  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(201,211,227);
-  doc.text(`${periodText()}${filterText() ? '  ·  ' + filterText() : ''}`, M0, 32);
-  doc.text(`Generated ${fmtDay(Date.now())} at ${fmtTime(Date.now())}  ·  ${R.per.length} staff  ·  ${pct(t.calls, isToday ? t.expected : t.tgt)}% of ${isToday ? 'target pace' : 'target'}`, M0, 38);
-  y = 52;
-
-  // --- KPI boxes 3 x 2
-  const k = [['Calls made', t.calls.toLocaleString(), `target ${(isToday ? t.expected : t.tgt).toLocaleString()}${isToday?' by now':''}`],
-    ['New numbers', t.newN.toLocaleString(), `${pct(t.newN, t.calls)}% of calls made`],
-    ['Connect rate', t.rate + '%', `${t.outConn} answered`],
-    ['Talk time', fmtDur(t.talk), `avg ${fmtDur(t.avg)} per call`],
-    ['Interested leads', String(t.interested), `${t.followUp} to follow up`],
-    ['Missed-call response', fmtMin(t.medWait), `median · ${t.missedOpen} not called back`]];
-  const bw = (CW - 8) / 3, bh = 21;
-  k.forEach(([l,v,s],i) => {
-    const x = M0 + (i%3)*(bw + 4), yy = y + Math.floor(i/3)*(bh + 4);
-    doc.setFillColor(i === 0 ? 255 : 244, i === 0 ? 248 : 246, i === 0 ? 225 : 250); doc.roundedRect(x, yy, bw, bh, 2, 2, 'F');
-    if (i === 0) { doc.setFillColor(...GOLD); doc.rect(x, yy, 1.4, bh, 'F'); }
-    doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(l, x + 4, yy + 6);
-    doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...INK); doc.text(v, x + 4, yy + 13.5);
-    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(s, x + 4, yy + 18.3);
-  });
-  y += 2*bh + 8;
-
-  // --- leaderboard
-  section('Leaderboard', isToday ? 'Target pace is scaled to the time of day.' : `Targets cover ${R.days} working day${R.days>1?'s':''}.`);
-  table(['#','Staff','Calls','Target','% of target','New','Connect','Talk','Avg call','Interested','Call-back','Missed open'],
-    R.per.map((p,i) => { const tg = isToday ? p.expected : p.tgt; return [i+1, p.s.name, p.calls, tg, pct(p.calls, tg) + '%', p.newN, p.rate + '%', fmtDur(p.talk), fmtDur(p.avg), p.oc.interested, fmtMin(p.medWait), p.missedOpen]; }),
-    { cols: {0:{cellWidth:6}, 1:{fontStyle:'bold'}, 2:{halign:'right', fontStyle:'bold', cellWidth:'wrap'}, 3:{halign:'right', cellWidth:'wrap'}, 4:{halign:'right', cellWidth:'wrap'}, 5:{halign:'right', cellWidth:'wrap'}, 6:{halign:'right', cellWidth:'wrap'}, 7:{halign:'right', cellWidth:'wrap'}, 8:{halign:'right', cellWidth:'wrap'}, 9:{halign:'right', cellWidth:'wrap'}, 10:{halign:'right', cellWidth:'wrap'}, 11:{halign:'right', cellWidth:'wrap'}},
-      extra: {headStyles: {fillColor: NAVY, textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.5, overflow: 'linebreak'}},
-      cell: d => { if (d.section === 'body' && d.column.index === 4) { const v = parseInt(d.cell.raw); d.cell.styles.textColor = v < 70 ? RED : v >= 100 ? GREEN : INK; d.cell.styles.fontStyle = 'bold'; }
-                   if (d.section === 'body' && d.column.index === 11 && d.cell.raw > 0) d.cell.styles.textColor = RED; } });
-
-  // --- attention
-  const al = attention(R);
-  section('Needs attention', al.length ? 'Items a manager can act on now.' : 'Nothing needs attention.');
-  doc.setFontSize(9); doc.setFont('helvetica','normal');
-  al.slice(0,14).forEach(([c, txt, chip]) => {
-    const lines = doc.splitTextToSize(txt + (chip ? '  (' + chip + ')' : ''), CW - 8);
-    ensure(lines.length * 4.6 + 2);
-    doc.setFillColor(...(c === 'w' ? GOLD : RED)); doc.circle(M0 + 1.6, y - 1.2, 1.2, 'F');
-    doc.setTextColor(...INK); doc.text(lines, M0 + 6, y); y += lines.length * 4.6 + 1.4;
-  });
-
-  // --- hourly chart
-  section('When calls happen', 'Calls made by hour. Gold = new numbers, navy = repeat.');
-  ensure(48);
-  const ch = 34, cx = M0, cw = CW, maxH = Math.max(1, ...R.hours.map(h => h.nw + h.r)), slot = cw / R.hours.length;
-  R.hours.forEach((h, i) => {
-    const x = cx + i*slot + slot*0.15, w = slot*0.7, hr = h.r/maxH*ch, hn = h.nw/maxH*ch;
-    doc.setFillColor(...NAVY2); doc.rect(x, y + ch - hr, w, hr, 'F');
-    doc.setFillColor(...GOLD); doc.rect(x, y + ch - hr - hn, w, hn, 'F');
-    doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text(String(h.h), x + w/2, y + ch + 4, {align:'center'});
-    if (h.nw + h.r) { doc.setTextColor(...INK); doc.text(String(h.nw + h.r), x + w/2, y + ch - hr - hn - 1.2, {align:'center'}); }
-  });
-  y += ch + 9;
-
-  // --- weekly scorecard
-  section('Weekly scorecard', `Week so far vs the same days last week (from ${fmtDay(Wk.ws)}).`);
-  if (Wk.badges.length) {
-    ensure(20);
-    const n = Math.min(Wk.badges.length, 6), bw2 = (CW - (Math.min(n,3)-1)*4) / Math.min(n,3), bh2 = 16;
-    Wk.badges.slice(0,6).forEach((b,i) => {
-      const x = M0 + (i%3)*(bw2 + 4), yy = y + Math.floor(i/3)*(bh2 + 3);
-      doc.setFillColor(...NAVY); doc.roundedRect(x, yy, bw2, bh2, 1.6, 1.6, 'F'); doc.setFillColor(...GOLD); doc.rect(x, yy, bw2, 1, 'F');
-      doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.setTextColor(...GOLD); doc.text(b.title.toUpperCase(), x + 3, yy + 5.5);
-      doc.setFontSize(10); doc.setTextColor(255,255,255); doc.text(doc.splitTextToSize(b.name, bw2 - 6)[0], x + 3, yy + 10.5);
-      doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(201,211,227); doc.text(b.val, x + 3, yy + 14.2);
+  k.h3 = title => { k.ensure(24); k.y += 3; font('bold', 10.5, INK); doc.text(title, M0, k.y); k.y += 4; };
+  k.callout = (label, txt) => {
+    font('normal', 11.5, INK); const ls = doc.splitTextToSize(txt, CW - 14); const h = 12 + ls.length * 5.3;
+    k.ensure(h + 4);
+    doc.setFillColor(...SOFT); doc.roundedRect(M0, k.y, CW, h, 2, 2, 'F'); doc.setFillColor(...GOLD); doc.rect(M0, k.y, 1.6, h, 'F');
+    font('bold', 7.8, MUTED); doc.text(label.toUpperCase(), M0 + 7, k.y + 6.5, { charSpace: 0.3 });
+    font('normal', 11.5, INK); doc.text(ls, M0 + 7, k.y + 12.6);
+    k.y += h + 5;
+  };
+  k.tiles = items => {                       // [label, value, note, tone] — 4 per row
+    const n = 4, gap = 3.5, bw = (CW - gap*(n-1)) / n, bh = 24;
+    for (let r = 0; r < items.length; r += n) {
+      k.ensure(bh + 4);
+      items.slice(r, r + n).forEach(([label, val, note, tone], i) => {
+        const x = M0 + i*(bw + gap);
+        doc.setDrawColor(...LINE); doc.setFillColor(255,255,255); doc.setLineWidth(0.25); doc.roundedRect(x, k.y, bw, bh, 2, 2, 'FD');
+        if (tone === 'bad' || tone === 'good') { doc.setFillColor(...(tone === 'bad' ? RED : GREEN)); doc.circle(x + 5, k.y + 5.3, 1.1, 'F'); }
+        font('normal', 8, MUTED); doc.text(label, x + (tone === 'bad' || tone === 'good' ? 7.6 : 4), k.y + 6.2);
+        font('normal', 17, INK); doc.text(String(val), x + 4, k.y + 14.4);
+        font('normal', 7.2, MUTED); doc.text(doc.splitTextToSize(note || '', bw - 7).slice(0, 2), x + 4, k.y + 19);
+      });
+      k.y += bh + 3.5;
+    }
+    k.y += 1.5;
+  };
+  k.issues = list => {
+    list.forEach(x => {
+      const [col, bg, tag] = PDF_SEV[x.sev];
+      font('bold', 10.5, INK); const tl = doc.splitTextToSize(x.title, CW - 36);
+      font('normal', 9, INK2); const dl = x.detail ? doc.splitTextToSize(x.detail, CW - 10) : [];
+      font('bold', 9, INK); const lw = doc.getTextWidth('Next step:  ');
+      font('normal', 9, INK); const td = x.todo ? doc.splitTextToSize(x.todo, CW - 10 - lw) : [];
+      const h = 6 + tl.length * 4.9 + dl.length * 4.2 + (td.length ? td.length * 4.2 + 1.8 : 0) + 1;
+      k.ensure(h + 4);
+      const y0 = k.y;
+      doc.setFillColor(...SOFT); doc.roundedRect(M0, y0, CW, h, 1.5, 1.5, 'F');
+      doc.setFillColor(...col); doc.rect(M0, y0, 1.3, h, 'F');
+      font('bold', 6.6, col); const tw = doc.getTextWidth(tag) + 5;
+      doc.setFillColor(...bg); doc.roundedRect(W - M0 - tw - 3, y0 + 2.5, tw, 4.4, 2.2, 2.2, 'F'); doc.text(tag, W - M0 - 3 - tw/2, y0 + 5.5, { align: 'center' });
+      let yy = y0 + 6.2;
+      font('bold', 10.5, INK); doc.text(tl, M0 + 5, yy); yy += tl.length * 4.9;
+      if (dl.length) { font('normal', 9, INK2); doc.text(dl, M0 + 5, yy - 0.4); yy += dl.length * 4.2; }
+      if (td.length) { yy += 1.4; font('bold', 9, INK); doc.text('Next step:', M0 + 5, yy); font('normal', 9, INK); doc.text(td, M0 + 5 + lw, yy); }
+      k.y = y0 + h + 3;
     });
-    y += Math.ceil(Math.min(n,6)/3) * (bh2 + 3) + 3;
-  }
-  const sg = (a,b,u='') => { const d = a - b; return `${a}${u ? '' : ''} (${d > 0 ? '+' : ''}${d}${u})`; };
-  table(['Staff','Calls','New numbers','Connect rate','Interested','Calls change'],
-    [...Wk.rows].sort((a,b) => b.p.calls - a.p.calls).map(r => [r.p.s.name, sg(r.p.calls, r.q.calls), sg(r.p.newN, r.q.newN), `${r.p.rate}% (${r.p.rate - r.q.rate >= 0 ? '+' : ''}${r.p.rate - r.q.rate} pts)`, sg(r.p.oc.interested, r.q.oc.interested), r.gCalls == null ? '—' : `${r.gCalls >= 0 ? '+' : ''}${Math.round(r.gCalls*100)}%`]),
-    { cols: {0:{fontStyle:'bold'}, 1:{halign:'right'}, 2:{halign:'right'}, 3:{halign:'right'}, 4:{halign:'right'}, 5:{halign:'right', fontStyle:'bold'}},
-      cell: d => { if (d.section === 'body' && d.column.index === 5 && d.cell.raw !== '—') d.cell.styles.textColor = String(d.cell.raw).startsWith('-') ? RED : GREEN; } });
+  };
+  k.table = (head, body, cols = {}, cell) => {
+    k.ensure(20);
+    doc.autoTable({ startY: k.y, head: [head], body, margin: { left: M0, right: M0, top: 20, bottom: 24 }, theme: 'plain',
+      styles: { font: 'helvetica', fontSize: 8.6, textColor: INK, cellPadding: { top: 2.3, bottom: 2.3, left: 2, right: 2 }, lineColor: LINE, lineWidth: { bottom: 0.2 }, overflow: 'linebreak', valign: 'middle' },
+      headStyles: { textColor: MUTED, fontStyle: 'bold', fontSize: 7.6, lineColor: INK2, lineWidth: { bottom: 0.35 } },
+      columnStyles: cols, didParseCell: cell });
+    k.y = doc.lastAutoTable.finalY + 5;
+  };
+  k.note = txt => { font('normal', 8.2, MUTED); const ls = doc.splitTextToSize(txt, CW); k.ensure(ls.length * 3.8 + 2); doc.text(ls, M0, k.y); k.y += ls.length * 3.8 + 3; };
+  k.statusBar = counts => {                  // [[label, n, colour]]
+    const tot = counts.reduce((a, c) => a + c[1], 0) || 1; k.ensure(32);
+    let x = M0; counts.forEach(([, n, col]) => { if (!n) return; const w = CW * n / tot; doc.setFillColor(...col); doc.rect(x, k.y, Math.max(w - 0.7, 0.5), 7, 'F'); x += w; });
+    k.y += 13;
+    const colW = CW / 3;
+    counts.forEach(([l, n, col], i) => {
+      const cx = M0 + (i % 3) * colW, cy = k.y + Math.floor(i / 3) * 6.2;
+      doc.setFillColor(...col); doc.circle(cx + 1.4, cy - 1.1, 1.4, 'F');
+      font('normal', 9, INK); doc.text(l, cx + 4.6, cy);
+      font('bold', 9, INK); doc.text(`${n}`, cx + colW - 18, cy, { align: 'right' });
+      font('normal', 8.5, MUTED); doc.text(`${pct(n, tot)}%`, cx + colW - 6, cy, { align: 'right' });
+    });
+    k.y += Math.ceil(counts.length / 3) * 6.2 + 3;
+  };
+  k.hbars = (rows, o = {}) => {              // [label, value, right text, colour]
+    const max = o.max || Math.max(1, ...rows.map(r => r[1])), lw = o.labelW || 32, rw = o.rightW || 46, bw = CW - lw - rw - 4;
+    rows.forEach(([l, v, right, col]) => {
+      k.ensure(9);
+      font('normal', 9, INK); doc.text(l, M0, k.y + 3.7);
+      doc.setFillColor(237,241,246); doc.roundedRect(M0 + lw, k.y, bw, 5.2, 1.2, 1.2, 'F');
+      if (v > 0) { doc.setFillColor(...(col || NAVY2)); doc.roundedRect(M0 + lw, k.y, Math.max(2.4, bw * v / max), 5.2, 1.2, 1.2, 'F'); }
+      font('normal', 8.6, INK2); doc.text(right, W - M0, k.y + 3.7, { align: 'right' });
+      k.y += 8;
+    });
+    k.y += 2;
+  };
+  k.vbars = (rows, h = 38) => {              // [label, value, text on top, highlight]
+    k.ensure(h + 18); k.y += 5;
+    const max = Math.max(1, ...rows.map(r => r[1])), slot = CW / rows.length;
+    rows.forEach(([lbl, v, top, hi], i) => {
+      const bw = slot * 0.62, x = M0 + i*slot + (slot - bw)/2, bh = v / max * h;
+      doc.setFillColor(...(hi ? GOLD : SLATE)); if (bh > 0) doc.rect(x, k.y + h - bh, bw, bh, 'F');
+      if (top) { font(hi ? 'bold' : 'normal', 7.2, INK); doc.text(top, x + bw/2, k.y + h - bh - 1.4, { align: 'center' }); }
+      font('normal', 7.2, MUTED); doc.text(lbl, x + bw/2, k.y + h + 4.2, { align: 'center' });
+    });
+    doc.setDrawColor(...LINE); doc.line(M0, k.y + h, W - M0, k.y + h);
+    k.y += h + 9;
+  };
+  k.glossary = items => { k.ensure(items.length * 7.5 + 34); k.h2('What the words mean'); k.table(['Term', 'Meaning'], items, { 0: { fontStyle: 'bold', cellWidth: 40 } }); };
+  k.finish = label => {
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      if (i > 1) { doc.setFillColor(...NAVY); doc.rect(0, 0, W, 3, 'F'); font('normal', 7.5, MUTED); doc.text(`${S.org.org_name || 'PUMO'} · ${label}`, M0, 11); }
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(M0, 284, W - M0, 284);
+      font('normal', 7.5, MUTED);
+      doc.text('PUMO CallTrack · call metadata only: no recordings, phone numbers scrambled on each phone', M0, 289);
+      doc.text(`Page ${i} of ${pages}`, W - M0, 289, { align: 'right' });
+    }
+  };
+  return k;
+}
 
-  // --- campaigns
+/* ---------------- call activity PDF ---------------- */
+function buildPDF(){
+  const k = pdfKit(), doc = k.doc;
+  const R = compute(), t = R.tot, isToday = S.range === 'today', Wk = scorecard(), CWk = callWeak(R);
+  const bad = CWk.filter(isWeak), good = CWk.filter(x => x.sev === 'good');
+  const tg = isToday ? t.expected : t.tgt, cb = S.org.callback_hours ?? 2;
+  const fu = followupList().filter(f => f.overdue);
+  const when = isToday ? 'so far today' : S.range === 'yesterday' ? 'yesterday' : rangeLabel().toLowerCase();
+  const R_ = { halign: 'right' };
+
+  k.cover(`${S.org.org_name || 'PUMO'} · Call activity report`, `${t.calls.toLocaleString()} calls ${when}`,
+    `${periodText()}${filterText() ? '  ·  ' + filterText() : ''}  ·  ${R.per.length} staff  ·  Generated ${fmtDay(Date.now())} at ${fmtTime(Date.now())}`);
+  k.callout('Summary', `The team made ${t.calls} calls, ${pct(t.calls, tg)}% of ${isToday ? 'the target expected by now' : 'the target'}. Customers answered ${t.rate}% of them and ${t.interested} ${t.interested === 1 ? 'person said they are' : 'people said they are'} interested. ` +
+    (bad[0] ? `Biggest weak point: ${lc1(bad[0].title)}.` : 'No major weak points.'));
+  k.tiles([
+    ['Calls made', t.calls.toLocaleString(), `${pct(t.calls, tg)}% of ${tg}${isToday ? ' expected by now' : ' target'}`, pct(t.calls, tg) < 70 ? 'bad' : pct(t.calls, tg) >= 100 ? 'good' : ''],
+    ['Answered', t.rate + '%', `${t.outConn} calls picked up`], ['Talk time', fmtDur(t.talk), `avg ${fmtDur(t.avg)} per answered call`], ['Interested', String(t.interested), `${t.followUp} tagged follow up`],
+    ['New numbers', String(t.newN), `${pct(t.newN, t.calls)}% of calls made`], ['Missed, not returned', String(t.missedOpen), `of ${t.missed} missed calls`, t.missedOpen ? 'bad' : 'good'],
+    ['Call-back time', fmtMin(t.medWait), `typical · target ${cb} h`], ['Overdue follow-ups', String(fu.length), `older than ${S.org.follow_up_days ?? 2} days`, fu.length ? 'bad' : 'good']]);
+  k.h2('Weak points', bad.length ? 'Biggest problems first. Each comes with a next step.' : 'Nothing needs fixing for this period.');
+  k.issues(bad.slice(0, 8));
+  if (good.length) { k.h2('Working well'); k.issues(good); }
+
+  k.page();
+  k.h2('Team at a glance', `${isToday ? 'Target is scaled to the time of day.' : `Target covers ${R.days} working day${sx(R.days)}.`} Red = under 70% of target or calls not returned.`);
+  k.table(['Staff', 'Calls', 'vs target', 'Answered', 'New numbers', 'Talk time', 'Interested', 'Missed, not returned'],
+    R.per.map(p => { const g = isToday ? p.expected : p.tgt; return [p.s.name, p.calls, `${pct(p.calls, g)}%`, `${p.rate}%`, p.newN, fmtDur(p.talk), p.oc.interested, p.missedOpen]; }),
+    { 0: { fontStyle: 'bold' }, 1: { halign: 'right', fontStyle: 'bold' }, 2: R_, 3: R_, 4: R_, 5: R_, 6: R_, 7: R_ },
+    d => { if (d.section !== 'body') return; if (d.column.index === 2) { const v = parseInt(d.cell.raw); d.cell.styles.textColor = v < 70 ? RED : v >= 100 ? GREEN : INK; d.cell.styles.fontStyle = 'bold'; }
+      if (d.column.index === 7 && d.cell.raw > 0) { d.cell.styles.textColor = RED; d.cell.styles.fontStyle = 'bold'; } });
+
+  const H = hourStats();
+  if (H.some(h => h.n)) {
+    const best = Math.max(-1, ...H.filter(h => h.n >= 10).map(h => h.rate));
+    k.h2('When customers answer', 'Calls made in each hour over recent weeks. Bar height = number of calls; the figure on top = % answered. Gold marks the best hour to call.');
+    k.vbars(H.map(h => [String(h.h), h.n, h.n ? h.rate + '%' : '', h.n >= 10 && h.rate === best]));
+  }
+
+  k.h2('Missed-call response', `Target: call back within ${cb} hours. Team: typical wait ${fmtMin(t.medWait)}, ${pct(t.missedOk, t.missed)}% returned on time.`);
+  k.table(['Staff', 'Missed calls', 'Returned on time', 'Typical wait', 'Not returned'],
+    [...R.per].sort((a,b) => (a.medWait ?? 1e9) - (b.medWait ?? 1e9)).map(p => [p.s.name, p.missed, p.missed ? pct(p.missedOk, p.missed) + '%' : '—', fmtMin(p.medWait), p.missedOpen]),
+    { 0: { fontStyle: 'bold' }, 1: R_, 2: R_, 3: R_, 4: R_ }, d => { if (d.section === 'body' && d.column.index === 4 && d.cell.raw > 0) { d.cell.styles.textColor = RED; d.cell.styles.fontStyle = 'bold'; } });
+
+  k.h2('This week vs last week', `Week so far against the same days last week (from ${fmtDay(Wk.ws)}). Brackets show the change.`);
+  const ch = (a, b, u = '') => `${a}${u}  (${a - b >= 0 ? '+' : ''}${a - b}${u ? ' pts' : ''})`;
+  k.table(['Staff', 'Calls', 'New numbers', 'Answered', 'Interested', 'Change in calls'],
+    [...Wk.rows].sort((a,b) => b.p.calls - a.p.calls).map(r => [r.p.s.name, ch(r.p.calls, r.q.calls), ch(r.p.newN, r.q.newN), ch(r.p.rate, r.q.rate, '%'), ch(r.p.oc.interested, r.q.oc.interested), r.gCalls == null ? '—' : `${r.gCalls >= 0 ? '+' : ''}${Math.round(r.gCalls*100)}%`]),
+    { 0: { fontStyle: 'bold' }, 1: R_, 2: R_, 3: R_, 4: R_, 5: { halign: 'right', fontStyle: 'bold' } },
+    d => { if (d.section === 'body' && d.column.index === 5 && d.cell.raw !== '—') d.cell.styles.textColor = String(d.cell.raw).startsWith('-') ? RED : GREEN; });
+
   const C = campaignStats(R);
   if (C.length) {
-    section('Campaign performance', 'Interested leads per 100 calls shows which campaign converts best.');
-    table(['Campaign','Calls','New','Connect','Interested','Follow up','Not interested','Per 100 calls'],
-      C.map(c => [c.name, c.calls, c.newN, c.rate + '%', c.oc.interested, c.oc.follow_up, c.oc.not_interested, c.per100]),
-      { cols: {0:{fontStyle:'bold', cellWidth:52}, 1:{halign:'right'}, 2:{halign:'right'}, 3:{halign:'right'}, 4:{halign:'right'}, 5:{halign:'right'}, 6:{halign:'right'}, 7:{halign:'right', fontStyle:'bold'}} });
+    k.h2('Call campaigns', 'Interested per 100 calls shows which campaign converts best.');
+    k.table(['Campaign', 'Calls', 'Answered', 'Interested', 'Follow up', 'Not interested', 'Interested per 100 calls'],
+      C.map(c => [c.name, c.calls, c.rate + '%', c.oc.interested, c.oc.follow_up, c.oc.not_interested, c.per100]),
+      { 0: { fontStyle: 'bold', cellWidth: 52 }, 1: R_, 2: R_, 3: R_, 4: R_, 5: R_, 6: { halign: 'right', fontStyle: 'bold' } });
   }
-
-  // --- response time
-  section('Missed-call response', `Target: call back within ${S.org.callback_hours} hours. Team median ${fmtMin(t.medWait)}, ${pct(t.missedOk, t.missed)}% on time.`);
-  table(['Staff','Missed calls','Returned on time','Median call-back','Not called back'],
-    [...R.per].sort((a,b) => (a.medWait ?? 1e9) - (b.medWait ?? 1e9)).map(p => [p.s.name, p.missed, p.missed ? pct(p.missedOk, p.missed) + '%' : '—', fmtMin(p.medWait), p.missedOpen]),
-    { cols: {0:{fontStyle:'bold'}, 1:{halign:'right'}, 2:{halign:'right'}, 3:{halign:'right'}, 4:{halign:'right'}},
-      cell: d => { if (d.section === 'body' && d.column.index === 4 && d.cell.raw > 0) d.cell.styles.textColor = RED; } });
-
-  // --- leads coverage
-  if (S.leadRows.length) {
-    const LR = S.leadRows, lc = LR.filter(l => l.calls > 0).length, ln = LR.filter(l => !l.calls);
-    section('Leads coverage', `${lc} of ${LR.length} leads from the Google Sheet contacted (${pct(lc, LR.length)}%). ${ln.length} not called yet.`);
-    const g = {}; LR.forEach(l => { const k = l.assigned_bd ? `${bdName(l.assigned_bd)} (${l.assigned_bd})` : 'Unassigned'; const o = g[k] ||= [k,0,0,0,0]; o[1]++; if (l.calls) o[2]++; if (l.answered) o[3]++; if (l.last_outcome === 'interested') o[4]++; });
-    table(['Assigned BD','Leads','Contacted','Coverage','Answered','Interested'], Object.values(g).sort((a,b) => b[1]-a[1]).map(o => [o[0], o[1], o[2], pct(o[2], o[1]) + '%', o[3], o[4]]),
-      { cols: {0:{fontStyle:'bold'}, 1:{halign:'right'}, 2:{halign:'right'}, 3:{halign:'right', fontStyle:'bold'}, 4:{halign:'right'}, 5:{halign:'right'}} });
+  if (fu.length) {
+    k.h2('Overdue follow-ups', `${fu.length} call${sx(fu.length)} tagged "Follow up" with no call back after ${S.org.follow_up_days ?? 2} days${fu.length > 25 ? '. The oldest 25 are shown; the full list is on the dashboard' : ''}.`);
+    k.table(['Staff', 'Tagged on', 'Days overdue', 'Campaign', 'Contact'],
+      fu.slice(0, 25).map(f => [f.staff_name, `${fmtDay(f.t)} ${fmtTime(f.t)}`, Math.max(1, Math.floor((Date.now() - f.due) / D)), campName(f.campaign_id), contactText(f.number_hash)]),
+      { 0: { fontStyle: 'bold' }, 2: { halign: 'right', textColor: RED, fontStyle: 'bold' } });
   }
-
-  // --- follow-ups
-  const F = followupList().filter(f => f.overdue);
-  section('Overdue follow-ups', F.length ? `${F.length} call${F.length>1?'s':''} tagged "Follow up" with no call back after ${S.org.follow_up_days} days${F.length > 25 ? ' (oldest 25 shown; full list on the dashboard)' : ''}.` : 'None — every follow-up has been called back.');
-  if (F.length) table(['Staff','Tagged on','Due','Days overdue','Campaign','Contact'],
-    F.slice(0,25).map(f => [f.staff_name, `${fmtDay(f.t)} ${fmtTime(f.t)}`, fmtDay(f.due), Math.max(1, Math.floor((Date.now()-f.due)/D)), campName(f.campaign_id), contactText(f.number_hash)]),
-    { cols: {0:{fontStyle:'bold'}, 3:{halign:'right', textColor: RED}} });
-
-  // --- footer on every page
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i);
-    doc.setDrawColor(...LINE); doc.line(M0, 287, W - M0, 287);
-    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
-    doc.text('PUMO CallTrack  ·  Call metadata only: no recordings, phone numbers are scrambled on each phone.', M0, 291.5);
-    doc.text(`Page ${i} of ${pages}`, W - M0, 291.5, {align:'right'});
-  }
+  k.glossary([
+    ['Calls made', 'Outgoing calls from staff phones during working hours.'],
+    ['Answered', `An outgoing call that lasted at least ${S.org.short_call_sec ?? 10} seconds.`],
+    ['New numbers', 'The first time anyone on the team has called that number.'],
+    ['Talk time', 'Total length of answered calls, both directions.'],
+    ['Interested / Follow up', 'The outcome staff tap on their phone after an answered call.'],
+    ['Missed, not returned', `A customer's call we missed and did not call back within ${cb} hours.`],
+    ['Call-back time', 'Typical (median) wait between a missed call and our call back.'],
+    ['Overdue follow-up', `A call tagged "Follow up" with no call back after ${S.org.follow_up_days ?? 2} days.`]]);
+  k.finish('Call activity report');
   return doc;
 }
 const pdfName = () => `CallTrack-Report-${S.range}-${dayKey(Date.now())}.pdf`;
@@ -1434,9 +1721,17 @@ async function startLive(){
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button,[data-staff]'); if (!t) return;
+  const t = e.target.closest('button,[data-staff],[data-lead]'); if (!t) return;
+  if (t.dataset.go != null) {
+    const g = S.goList[+t.dataset.go]; if (!g) return;
+    closeModal();
+    if (g.issue != null || g.set) { Object.assign(LR, LR_DEFAULT, { group: LR.group }, g.set || {}, { issue: g.issue || '' }); S.tab = 'leads'; render(); $('#leadList')?.scrollIntoView({ behavior: 'smooth' }); return; }
+    if (g.tab) S.tab = g.tab; if (g.sub) S.sub = g.sub; render(); window.scrollTo(0, 0); return;
+  }
+  if (t.dataset.sub) { S.sub = t.dataset.sub; render(); return; }
+  if (t.dataset.lead && !t.closest('#modal')) { leadDetail(t.dataset.lead); return; }
   if (t.dataset.range) { S.range = t.dataset.range; store.set('ct_range', S.range); S.mode === 'live' ? refresh() : render(); return; }
-  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
+  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
   if (t.dataset.staff && !t.closest('#modal')) { staffDetail(t.dataset.staff); return; }
   if (t.dataset.code) { showCode(t.dataset.code); return; }
   if (t.dataset.edit) { editStaff(t.dataset.edit); return; }
@@ -1475,6 +1770,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeModal();
   if (e.key === 'Enter' && e.target.dataset?.staff) staffDetail(e.target.dataset.staff);
+  if (e.key === 'Enter' && e.target.dataset?.lead) leadDetail(e.target.dataset.lead);
   if (e.key === 'Enter' && e.target.id === 'newCamp') addCampaign();
 });
 document.addEventListener('change', e => {
