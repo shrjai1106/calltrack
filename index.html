@@ -3,7 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PUMO CallTrack</title>
+<title>Master Tracker</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Master Tracker">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="application-name" content="Master Tracker">
+<meta name="theme-color" content="#0B1F3A">
+<link rel="apple-touch-icon" href="mt-icon-180.png">
+<link rel="icon" type="image/png" href="mt-icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -427,7 +436,7 @@ function stats(from, to, frac = 1){
     const newN = out.filter(c => c.is_new_team).length;
     const tgt = s.daily_call_target * days, tgtNew = s.daily_new_target * days;
     const expected = Math.max(1, Math.round(tgt * frac));
-    const oc = {interested:0, follow_up:0, not_interested:0};
+    const oc = {interested:0, follow_up:0, not_interested:0, no_answer:0, whatsapp:0};
     conn.forEach(c => { if (c.outcome) oc[c.outcome]++; });
     const mm = missed.filter(m => m.staff_id === s.id);
     const waits = mm.filter(m => m.wait != null).map(m => m.wait);
@@ -451,7 +460,7 @@ function stats(from, to, frac = 1){
     missedOk: missed.filter(m => m.status === 'ok').length, medWait: median(missed.filter(m => m.wait != null).map(m => m.wait)),
     interested: per.reduce((a,p) => a + p.oc.interested, 0), followUp: per.reduce((a,p) => a + p.oc.follow_up, 0) };
   tot.rate = pct(tot.outConn, tot.calls); tot.avg = tot.conn ? tot.talk / tot.conn : 0;
-  const oc = {interested:0, follow_up:0, not_interested:0, none:0};
+  const oc = {interested:0, follow_up:0, not_interested:0, no_answer:0, whatsapp:0, none:0};
   inR.filter(c => (c.direction==='outgoing'||c.direction==='incoming') && c.duration_sec >= short).forEach(c => oc[c.outcome || 'none']++);
   return { from, to, days, per, tot, oc, missed, inR, frac, isToday };
 }
@@ -498,7 +507,7 @@ function campaignStats(M){
     const cs = M.inR.filter(c => (c.campaign_id ?? null) === id);
     const out = cs.filter(c => c.direction === 'outgoing');
     const conn = cs.filter(c => (c.direction==='outgoing'||c.direction==='incoming') && c.duration_sec >= short);
-    const oc = {interested:0, follow_up:0, not_interested:0};
+    const oc = {interested:0, follow_up:0, not_interested:0, no_answer:0, whatsapp:0};
     conn.forEach(c => { if (c.outcome) oc[c.outcome]++; });
     const tagged = oc.interested + oc.follow_up + oc.not_interested;
     return { id, name: campName(id), calls: out.length, newN: out.filter(c => c.is_new_team).length, rate: pct(out.filter(c => c.duration_sec >= short).length, out.length),
@@ -587,7 +596,7 @@ function callWeak(M){
   if (lowC.length) out.push({ sev: 'med', n: lowC.length, title: `Low answer rate: ${namesOf(lowC, p => p.s.name)}`,
     detail: `${namesOf(lowC, p => `${p.s.name} ${p.rate}%`)} of calls answered, against ${t.rate}% for the team. Usually the time of day, or very old numbers.`,
     todo: 'Compare their calling hours with the best hours under Team → Patterns.', go: { tab: 'team', sub: 'patterns', label: 'Patterns' } });
-  const ocT = M.oc.interested + M.oc.follow_up + M.oc.not_interested + M.oc.none, tagged = ocT - M.oc.none;
+  const ocT = Object.values(M.oc).reduce((a, b) => a + b, 0), tagged = ocT - M.oc.none;
   if (ocT >= 10 && pct(tagged, ocT) < 60) out.push({ sev: 'med', n: pct(tagged, ocT) + '%', title: `Only ${pct(tagged, ocT)}% of answered calls have an outcome`,
     detail: `${M.oc.none} answered calls were not tagged Interested, Follow up or Not interested, so interest and campaign results are undercounted.`,
     todo: 'Ask staff to tap an outcome on the pop-up after every answered call.' });
@@ -649,7 +658,7 @@ function render(){
 
   app.innerHTML = `
   ${S.mode === 'demo' ? `<div class="banner"><span>You're viewing sample data. Connect your database to see real calls.</span><button data-act="connect">Connect database</button></div>` : ''}
-  <nav class="nav"><div class="wrap"><div class="brand">${esc(S.org.org_name || 'PUMO')} <i>·</i> CallTrack</div>
+  <nav class="nav"><div class="wrap"><div class="brand">${esc(S.org.org_name || 'PUMO')} <i>·</i> Master Tracker</div>
     <div class="tabs" role="tablist">${tabs.map(([k,l,n]) => `<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}" class="${S.tab===k?'on':''}">${l}${n?`<span class="count">${n}</span>`:''}</button>`).join('')}</div>
     ${S.mode === 'live' ? '<button class="btn ghost sm" data-act="logout">Sign out</button>' : ''}</div></nav>
   <div class="wrap">${head}
@@ -713,7 +722,7 @@ function bars(items, max, target){
 function insights(M){
   const H = hourStats(), maxH = Math.max(1, ...H.map(h => h.n));
   const bestRate = Math.max(-1, ...H.filter(h => h.n >= 10).map(h => h.rate));
-  const ocT = M.oc.interested + M.oc.follow_up + M.oc.not_interested + M.oc.none;
+  const ocT = Object.values(M.oc).reduce((a, b) => a + b, 0);
   const ocRow = (l, v, c) => `<div class="row"><span>${l}</span><div class="bar"><i style="width:${pct(v, ocT)}%;background:${c}"></i></div><span>${v}</span></div>`;
   let trend = '';
   if (M.daysArr.length) {
@@ -732,7 +741,7 @@ function insights(M){
       ${bars(H.map(h => ({ nw: h.n >= 10 && h.rate === bestRate ? h.n : 0, r: h.n >= 10 && h.rate === bestRate ? 0 : h.n, top: h.n ? h.rate + '%' : '', label: h.h, title: `${h.h}:00 · ${h.n} calls, ${h.rate}% answered` })), maxH)}
       <div class="legend"><span><i style="background:var(--gold)"></i>Best hour to call</span><span><i style="background:var(--rep)"></i>Other hours</span></div></section>
     <section class="card"><h2>Call outcomes</h2><p class="hint">Tapped by staff right after each answered call.</p>
-      <div class="outc">${ocRow('Interested', M.oc.interested, 'var(--good)')}${ocRow('Follow up', M.oc.follow_up, 'var(--gold)')}${ocRow('Not interested', M.oc.not_interested, 'var(--bad)')}${ocRow('Not tagged', M.oc.none, 'var(--line2)')}</div>
+      <div class="outc">${ocRow('Interested', M.oc.interested, 'var(--good)')}${ocRow('Follow up', M.oc.follow_up, 'var(--gold)')}${ocRow('Not interested', M.oc.not_interested, 'var(--bad)')}${ocRow('WhatsApp', M.oc.whatsapp, '#25D366')}${ocRow('Ringing', M.oc.no_answer, 'var(--rep)')}${ocRow('Not tagged', M.oc.none, 'var(--line2)')}</div>
       <p class="hint" style="margin:14px 0 0">${pct(ocT - M.oc.none, ocT)}% of answered calls were tagged.</p></section>
   </div>
   <section class="card"><h2>Missed-call response</h2><p class="hint">How fast each person returns missed calls. Target: within ${S.org.callback_hours} hours. Team: typical wait <b>${fmtMin(M.tot.medWait)}</b>, ${pct(M.tot.missedOk, M.tot.missed)}% on time.</p>
@@ -816,7 +825,7 @@ function leadView(l){
   const touched = (l.calls || 0) > 0 || (l.inbound || 0) > 0;
   const reached = (l.answered || 0) > 0;
   const status = !touched ? 'Not contacted' : !reached ? 'Unreachable'
-    : l.last_outcome === 'interested' ? 'Interested' : l.last_outcome === 'follow_up' ? 'Follow up' : l.last_outcome === 'not_interested' ? 'Not interested' : 'Reached';
+    : l.last_outcome === 'interested' ? 'Interested' : (l.last_outcome === 'follow_up' || l.last_outcome === 'whatsapp') ? 'Follow up' : l.last_outcome === 'not_interested' ? 'Not interested' : 'Reached';
   const speedH = created && firstOut && firstOut >= created ? (firstOut - created) / 3.6e6 : null;
   const week = created ? (() => { const w = weekStart(created); return w; })() : null;
   return { ...l, created, firstOut, touched, reached, status, speedH, week,
@@ -1337,7 +1346,7 @@ function staffDetail(id){
   const s = S.staff.find(x => x.id === id); if (!s) return;
   const [from, to] = rangeBounds();
   const mine = S.calls.filter(c => c.staff_id === id && T(c) >= from && T(c) < to).reverse();
-  const lbl = {interested:'<span class="chip ok">Interested</span>', follow_up:'<span class="chip new">Follow up</span>', not_interested:'<span class="chip bad">Not interested</span>'};
+  const lbl = {interested:'<span class="chip ok">Interested</span>', follow_up:'<span class="chip new">Follow up</span>', not_interested:'<span class="chip bad">Not interested</span>', whatsapp:'<span class="chip ok">WhatsApp</span>', no_answer:'<span class="chip">Ringing</span>'};
   const dirTxt = {outgoing:'Out', incoming:'In', missed:'Missed', rejected:'Rejected'};
   openModal(`<h2>${esc(s.name)}</h2><p class="hint">${mine.length} calls · ${rangeLabel()}. Leads from your Google Sheet show by name; other numbers show as a short code.</p>
     <div class="scroll" style="max-height:60vh"><table class="stack"><thead><tr><th>When</th><th>Type</th><th class="n">Length</th><th>Contact</th><th>Campaign</th><th>Outcome</th></tr></thead><tbody>
@@ -1698,7 +1707,7 @@ async function csv(){
 
 /* ---------------- login / connect ---------------- */
 function renderLogin(app){
-  app.innerHTML = `<div class="center"><div class="card"><div class="brand" style="color:var(--gold-ink)">PUMO · CallTrack</div><h2 style="margin-top:6px">Manager sign in</h2>
+  app.innerHTML = `<div class="center"><div class="card"><div class="brand" style="color:var(--gold-ink)">PUMO · Master Tracker</div><h2 style="margin-top:6px">Manager sign in</h2>
     <form id="loginForm" class="form" style="grid-template-columns:1fr"><label>Email<input name="email" type="email" autocomplete="username" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label></form>
     <div class="actions"><button class="btn" data-act="login">Sign in</button><button class="btn ghost" data-act="demo">View demo</button></div><p class="err" id="loginErr">${esc(S.error||'')}</p></div></div>`;
