@@ -109,6 +109,12 @@ tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--track)}
 .scroll{overflow-x:auto}
 .foot{color:var(--muted);font-size:13px;text-align:center;padding:24px}
 .empty{color:var(--muted);padding:12px 0}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
+.filters label{font-size:13px;color:var(--muted);display:grid;gap:4px}
+.sortbtn{background:none;border:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;padding:0;white-space:nowrap}
+.funnel{margin-top:16px}.frow{display:grid;grid-template-columns:7em minmax(0,1fr) 3.5em 3em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.frow .bar{height:12px}.frow b{text-align:right}
+.statusrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.statusrow .chip{border:0;cursor:pointer;min-height:30px;padding:4px 10px;font-size:13px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}.hours{gap:2px}.hours .col b{display:none}.ctrl{justify-content:flex-start}}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .5s ease}}
 </style>
@@ -253,8 +259,18 @@ function demoData(){
   staff[0].bd_code = 'TSH'; staff[1].bd_code = 'YM';
   const leadHashes = [...new Set(enriched.filter(c => c.direction === 'outgoing').slice(-500).map(c => c.number_hash))].slice(0, 220).concat(pool.slice(poolUsed + 10, poolUsed + 160));
   const leads = {};
-  leadHashes.forEach((h, i) => { leads[h] = { number_hash: h, name: `${first[i % first.length]} ${last[(i*7) % last.length]}`, courses: courses[(i*5) % courses.length], city: cities[(i*3) % cities.length],
-    assigned_bd: i % 3 === 0 ? 'TSH' : i % 3 === 1 ? 'YM' : '', lead_created_at: new Date(now - ((i*37) % 45) * D - (i % 9) * 3600e3).toISOString(), phone_last4: String(1000 + (i*7919) % 9000) }; });
+  const adsets = ['MY 18-35 · Interests', 'MY · Lookalike 3%', 'Retargeting · Site visitors'];
+  const ads = ['Video · Career switch', 'Carousel · Salary guide', 'Static · HRD Corp claimable'];
+  const firstOut = {};
+  enriched.forEach(c => { if (c.direction === 'outgoing' && !firstOut[c.number_hash]) firstOut[c.number_hash] = T(c); });
+  leadHashes.forEach((h, i) => {
+    const course = courses[(i*5) % courses.length];
+    const fo = firstOut[h];
+    const created = fo ? fo - Math.round((0.15 + Math.pow(((i*7919) % 100) / 100, 2.2) * 70) * 3600e3) : now - ((i*37) % 21) * D - (i % 9) * 3600e3;
+    leads[h] = { number_hash: h, name: `${first[i % first.length]} ${last[(i*7) % last.length]}`, courses: course, city: cities[(i*3) % cities.length],
+      assigned_bd: i % 3 === 0 ? 'TSH' : i % 3 === 1 ? 'YM' : '', lead_created_at: new Date(created).toISOString(), phone_last4: String(1000 + (i*7919) % 9000),
+      campaign: `${course} · Lead form ${i % 4 === 0 ? 'Oct' : 'Nov'}`, adset: adsets[i % 3], ad: ads[(i*2) % 3], form_name: `${course} enquiry form`,
+      platform: i % 5 < 3 ? 'ig' : 'fb', is_organic: false, source: i % 11 === 0 ? 'upload' : 'sheet', upload_batch: i % 11 === 0 ? 'meta_leads_export_nov.csv · 28 Nov 2026, 10:15' : null }; });
   return {org, staff, campaigns, calls: enriched, followups: openFollowups(enriched, org), leads, leadRows: leadStatusFromCalls(leads, enriched, org)};
 }
 /* demo only — the live database computes these */
@@ -274,9 +290,16 @@ function leadStatusFromCalls(leads, calls, org){
   calls.forEach(c => { if (leads[c.number_hash]) (by[c.number_hash] ||= []).push(c); });
   return Object.values(leads).map(l => {
     const cs = by[l.number_hash] || [], last = cs[cs.length - 1], tagged = cs.filter(c => c.outcome);
-    return {...l, calls: cs.filter(c => c.direction === 'outgoing').length, answered: cs.filter(c => (c.direction==='outgoing'||c.direction==='incoming') && c.duration_sec >= org.short_call_sec).length,
+    const ans = c => (c.direction==='outgoing'||c.direction==='incoming') && c.duration_sec >= org.short_call_sec;
+    const out = cs.filter(c => c.direction === 'outgoing'), inc = cs.filter(c => c.direction === 'incoming');
+    return {...l, calls: out.length, answered: cs.filter(ans).length,
       inbound: cs.filter(c => c.direction === 'incoming' || c.direction === 'missed').length, talk_sec: cs.reduce((a,c) => a + c.duration_sec, 0),
-      first_at: cs[0]?.started_at || null, last_at: last?.started_at || null, last_by: last?.staff_name || null, last_outcome: tagged[tagged.length-1]?.outcome || null};
+      first_at: cs[0]?.started_at || null, last_at: last?.started_at || null, last_by: last?.staff_name || null, last_outcome: tagged[tagged.length-1]?.outcome || null,
+      missed: cs.filter(c => c.direction === 'missed').length, inbound_answered: inc.filter(ans).length, out_answered: out.filter(ans).length,
+      talk_out_sec: out.reduce((a,c) => a + c.duration_sec, 0), talk_in_sec: inc.reduce((a,c) => a + c.duration_sec, 0),
+      first_out_at: out[0]?.started_at || null, first_answer_at: cs.find(ans)?.started_at || null,
+      n_interested: cs.filter(c => c.outcome === 'interested').length, n_follow_up: cs.filter(c => c.outcome === 'follow_up').length,
+      n_not_interested: cs.filter(c => c.outcome === 'not_interested').length, callers: [...new Set(cs.map(c => c.staff_name))].join(', ') || null};
   });
 }
 function openFollowups(calls, org){
@@ -493,7 +516,7 @@ function render(){
       ${kpi('Interested', M.tot.interested.toLocaleString(), `${M.tot.followUp} to follow up`)}
       ${kpi('Missed-call response', fmtMin(M.tot.medWait), `median · ${M.tot.missedOpen} not called back`)}
     </div>
-    <nav class="tabs">${[['board','Leaderboard'],['insights','Insights'],['scorecard','Weekly scorecard'],['campaigns','Campaigns'],['followups','Follow-ups',fuOver],['leads','Leads',S.leadRows.filter(l => !l.calls).length || 0],['staff','Staff & phones'],['settings','Settings']]
+    <nav class="tabs">${[['board','Leaderboard'],['insights','Insights'],['scorecard','Weekly scorecard'],['campaigns','Campaigns'],['followups','Follow-ups',fuOver],['leads','Lead report',S.leadRows.filter(l => !l.calls && !l.inbound).length || 0],['staff','Staff & phones'],['settings','Settings']]
       .map(([k,l,n]) => `<button data-tab="${k}" class="${S.tab===k?'on':''}">${l}${n?`<span class="count">${n}</span>`:''}</button>`).join('')}</nav>
   </div></header>
   <main class="band"><div class="wrap">
@@ -613,40 +636,441 @@ function fuTab(){
     <tbody>${F.map(row).join('') || '<tr><td colspan="6">No open follow-ups.</td></tr>'}</tbody></table></div></section>`;
 }
 
+/* =====================================================================
+   LEAD REPORT — per-lead calling activity for the marketing team
+   ===================================================================== */
+const LR_DEFAULT = { from: '', to: '', course: 'all', campaign: 'all', platform: 'all', bd: 'all', source: 'all', status: 'all', group: 'campaign', q: '', sort: 'lead_created_at', dir: -1, page: 0 };
+const LR = { ...LR_DEFAULT };
+const PLATFORM = { fb: 'Facebook', ig: 'Instagram', an: 'Audience Network', msg: 'Messenger' };
+const STATUS_ORDER = ['Not contacted', 'Unreachable', 'Reached', 'Follow up', 'Interested', 'Not interested'];
+const STATUS_CHIP = { 'Not contacted': 'bad', 'Unreachable': '', 'Reached': '', 'Follow up': 'new', 'Interested': 'ok', 'Not interested': '' };
+
+function leadView(l){
+  const created = l.lead_created_at ? Date.parse(l.lead_created_at) : null;
+  const firstOut = l.first_out_at ? Date.parse(l.first_out_at) : null;
+  const touched = (l.calls || 0) > 0 || (l.inbound || 0) > 0;
+  const reached = (l.answered || 0) > 0;
+  const status = !touched ? 'Not contacted' : !reached ? 'Unreachable'
+    : l.last_outcome === 'interested' ? 'Interested' : l.last_outcome === 'follow_up' ? 'Follow up' : l.last_outcome === 'not_interested' ? 'Not interested' : 'Reached';
+  const speedH = created && firstOut && firstOut >= created ? (firstOut - created) / 3.6e6 : null;
+  const week = created ? (() => { const w = weekStart(created); return w; })() : null;
+  return { ...l, created, firstOut, touched, reached, status, speedH, week,
+    waitDays: !touched && created ? Math.floor((Date.now() - created) / D) : null,
+    courseList: String(l.courses || '').split(',').map(x => x.trim()).filter(Boolean) };
+}
+function leadFiltered(){
+  const from = LR.from ? Date.parse(LR.from + 'T00:00:00+08:00') : null;
+  const to = LR.to ? Date.parse(LR.to + 'T23:59:59+08:00') : null;
+  const q = LR.q.trim().toLowerCase();
+  return S.leadRows.map(leadView).filter(l =>
+    (!from || (l.created && l.created >= from)) && (!to || (l.created && l.created <= to)) &&
+    (LR.course === 'all' || l.courseList.includes(LR.course)) &&
+    (LR.campaign === 'all' || (l.campaign || '—') === LR.campaign) &&
+    (LR.platform === 'all' || (l.platform || '—') === LR.platform) &&
+    (LR.bd === 'all' || (l.assigned_bd || '—') === LR.bd) &&
+    (LR.source === 'all' || (l.source || 'sheet') === LR.source) &&
+    (LR.status === 'all' || l.status === LR.status) &&
+    (!q || (l.name || '').toLowerCase().includes(q) || (l.phone_last4 || '').includes(q) || (l.campaign || '').toLowerCase().includes(q)));
+}
+function leadStats(L){
+  const touched = L.filter(l => l.touched), reached = L.filter(l => l.reached);
+  const speeds = L.map(l => l.speedH).filter(v => v != null);
+  const by = st => L.filter(l => l.status === st).length;
+  return {
+    n: L.length, touched: touched.length, reached: reached.length,
+    interested: by('Interested'), follow: by('Follow up'), notInt: by('Not interested'), reachedNoTag: by('Reached'),
+    notContacted: by('Not contacted'), unreachable: by('Unreachable'),
+    unreach3: L.filter(l => l.status === 'Unreachable' && l.calls >= 3).length,
+    attempts: L.reduce((a,l) => a + (l.calls||0), 0), inbound: L.reduce((a,l) => a + (l.inbound||0), 0),
+    calledUs: L.filter(l => (l.inbound||0) > 0).length, talk: L.reduce((a,l) => a + (l.talk_sec||0), 0),
+    medSpeed: median(speeds), within1h: speeds.filter(v => v <= 1).length, within24h: speeds.filter(v => v <= 24).length, speedN: speeds.length,
+    talkPerReached: reached.length ? reached.reduce((a,l) => a + (l.talk_sec||0), 0) / reached.length : 0,
+    attemptsPerTouched: touched.length ? touched.reduce((a,l) => a + (l.calls||0), 0) / touched.length : 0,
+  };
+}
+const GROUPS = { campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', course: 'Course', platform: 'Platform', week: 'Lead week', city: 'City', form_name: 'Lead form', assigned_bd: 'Assigned BD' };
+function groupKeys(l, g){
+  if (g === 'course') return l.courseList.length ? l.courseList : ['—'];
+  if (g === 'platform') return [PLATFORM[l.platform] || l.platform || '—'];
+  if (g === 'week') return [l.week ? 'Week of ' + fmtDay(l.week) : 'No date'];
+  if (g === 'assigned_bd') return [l.assigned_bd ? `${bdName(l.assigned_bd)} (${l.assigned_bd})` : 'Unassigned'];
+  return [l[g] || '—'];
+}
+function leadGroups(L, g){
+  const m = {};
+  L.forEach(l => groupKeys(l, g).forEach(k => (m[k] ||= []).push(l)));
+  const rows = Object.entries(m).map(([k, arr]) => ({ k, ...leadStats(arr), sortWeek: g === 'week' ? (arr[0].week || 0) : 0 }));
+  return g === 'week' ? rows.sort((a,b) => b.sortWeek - a.sortWeek) : rows.sort((a,b) => b.n - a.n);
+}
+const fmtH = h => h == null ? '—' : h < 1 ? `${Math.round(h*60)} min` : h < 48 ? `${(Math.round(h*10)/10)} h` : `${Math.round(h/24)} days`;
+const opts = (vals, cur, all, label = v => v) => `<option value="all">${all}</option>` + vals.map(v => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(label(v))}</option>`).join('');
+
 function leadsTab(){
-  if (!S.leadRows.length) return `<section class="card"><h2>Leads</h2><p class="hint">No leads yet. Connect your Google Sheet (see the setup guide) and leads appear here within 15 minutes.</p></section>`;
-  const sel = S.leadBd || 'all';
-  const L = S.leadRows.filter(l => sel === 'all' || (l.assigned_bd || '') === (sel === 'none' ? '' : sel));
-  const called = L.filter(l => l.calls > 0), answered = L.filter(l => l.answered > 0), interested = L.filter(l => l.last_outcome === 'interested');
-  const notCalled = L.filter(l => !l.calls).sort((a,b) => Date.parse(b.lead_created_at||0) - Date.parse(a.lead_created_at||0));
-  const noAnswer = L.filter(l => l.calls > 0 && !l.answered).sort((a,b) => Date.parse(b.last_at) - Date.parse(a.last_at));
-  const ageDays = l => l.lead_created_at ? Math.floor((Date.now() - Date.parse(l.lead_created_at)) / D) : null;
-  const group = key => { const g = {}; L.forEach(l => String(l[key] || '').split(',').map(x => x.trim()).filter(Boolean).concat(l[key] ? [] : ['—']).forEach(k => { const o = g[k] ||= {k, n:0, c:0, a:0, i:0}; o.n++; if (l.calls) o.c++; if (l.answered) o.a++; if (l.last_outcome === 'interested') o.i++; })); return Object.values(g).sort((a,b) => b.n - a.n); };
-  const gRows = arr => arr.map(o => `<tr><td><b>${esc(o.k)}</b></td><td class="n">${o.n}</td><td class="n">${o.c}</td><td><div class="bar ${pct(o.c,o.n) < 50 ? 'low':''}"><i style="width:${pct(o.c,o.n)}%"></i></div><div class="pace">${pct(o.c,o.n)}% contacted</div></td><td class="n">${o.a}</td><td class="n">${o.i}</td></tr>`).join('');
-  const bds = [...new Set(S.leadRows.map(l => l.assigned_bd || ''))].filter(Boolean).sort();
-  const bdRows = group('assigned_bd').map(o => ({...o, k: o.k === '—' ? 'Unassigned' : `${bdName(o.k)} (${o.k})`}));
-  const leadRow = (l, showCall) => `<tr><td>${esc(l.name || '(no name)')}${l.phone_last4 ? ` <span class="pace">··${esc(l.phone_last4)}</span>` : ''}</td><td>${esc(l.courses || '')}</td><td>${esc(l.city || '')}</td><td>${esc(l.assigned_bd ? bdName(l.assigned_bd) : '—')}</td>
-    <td>${l.lead_created_at ? fmtDay(Date.parse(l.lead_created_at)) : ''}${ageDays(l) != null && !l.calls ? ` <span class="chip ${ageDays(l) > 2 ? 'bad' : ''}">${ageDays(l)}d waiting</span>` : ''}</td>
-    ${showCall ? `<td>${l.last_at ? fmtDay(Date.parse(l.last_at)) + ' ' + fmtTime(Date.parse(l.last_at)) : ''}</td><td>${esc(l.last_by || '')}</td><td class="n">${l.calls}</td>` : ''}</tr>`;
-  return `<section class="card"><h2>${pct(called.length, L.length)}% of leads contacted</h2>
-    <p class="hint">From your Google Sheet, updated every 15 minutes. Matching is by scrambled phone number, so it works for every call made on a CallTrack phone.</p>
-    <div class="actions" style="margin-bottom:14px"><select id="leadBdSel" aria-label="Assigned BD"><option value="all">All BDs</option>${bds.map(b => `<option value="${esc(b)}" ${sel===b?'selected':''}>${esc(bdName(b))} (${esc(b)})</option>`).join('')}<option value="none" ${sel==='none'?'selected':''}>Unassigned</option></select></div>
-    <div class="badges">
-      <div class="badge"><span>LEADS</span><b>${L.length}</b><small>in the sheet</small></div>
-      <div class="badge"><span>CONTACTED</span><b>${called.length}</b><small>${answered.length} answered at least once</small></div>
-      <div class="badge"><span>NOT CALLED YET</span><b>${notCalled.length}</b><small>${notCalled.filter(l => ageDays(l) > 2).length} waiting more than 2 days</small></div>
-      <div class="badge"><span>CALLED, NO ANSWER</span><b>${noAnswer.length}</b><small>try again at a different time</small></div>
-      <div class="badge"><span>INTERESTED</span><b>${interested.length}</b><small>latest outcome tagged</small></div>
-      <div class="badge"><span>CONVERSION</span><b>${pct(interested.length, answered.length)}%</b><small>interested ÷ answered</small></div>
-    </div></section>
-  <div class="grid2 even">
-    <section class="card"><h2>By assigned BD</h2><div class="scroll"><table class="stack"><thead><tr><th>BD</th><th class="n">Leads</th><th class="n">Contacted</th><th>Coverage</th><th class="n">Answered</th><th class="n">Interested</th></tr></thead><tbody>${gRows(bdRows)}</tbody></table></div></section>
-    <section class="card"><h2>By course</h2><div class="scroll"><table class="stack"><thead><tr><th>Course</th><th class="n">Leads</th><th class="n">Contacted</th><th>Coverage</th><th class="n">Answered</th><th class="n">Interested</th></tr></thead><tbody>${gRows(group('courses'))}</tbody></table></div></section>
-  </div>
-  <section class="card"><h2>Not called yet (${notCalled.length})</h2><p class="hint">Newest leads first. Leads go cold fast — aim to call within a day.</p>
-    <div class="scroll" style="max-height:520px"><table class="stack"><thead><tr><th>Lead</th><th>Course</th><th>City</th><th>Assigned to</th><th>Lead date</th></tr></thead><tbody>${notCalled.slice(0,200).map(l => leadRow(l, false)).join('') || '<tr><td colspan="5">Every lead has been called.</td></tr>'}</tbody></table></div></section>
-  <section class="card"><h2>Called but never answered (${noAnswer.length})</h2><p class="hint">Worth another try — ideally at a different time of day.</p>
-    <div class="scroll" style="max-height:420px"><table class="stack"><thead><tr><th>Lead</th><th>Course</th><th>City</th><th>Assigned to</th><th>Lead date</th><th>Last tried</th><th>By</th><th class="n">Tries</th></tr></thead><tbody>${noAnswer.slice(0,200).map(l => leadRow(l, true)).join('') || '<tr><td colspan="8">None.</td></tr>'}</tbody></table></div></section>`;
+  const has = S.leadRows.length > 0;
+  const actions = `<div class="actions"><button class="btn" data-act="upload">Upload leads CSV</button>
+      ${has ? `<button class="btn ghost" data-act="lrPdf">Marketing report (PDF)</button><button class="btn ghost" data-act="lrCsv">Lead list (Excel)</button><button class="btn ghost" data-act="lrSumCsv">Summary (Excel)</button>` : ''}
+      <span id="lrMsg" class="hint"></span></div>`;
+  if (!has) return `<section class="card"><h2>Lead report</h2><p class="hint">No leads yet. Upload a CSV export from Meta Leads Center (or any list with names and phone numbers), or connect your Google Sheet.</p>${actions}</section>`;
+
+  const all = S.leadRows.map(leadView);
+  const uniq = f => [...new Set(all.flatMap(f))].filter(Boolean).sort();
+  const L = leadFiltered(), st = leadStats(L);
+  const groups = leadGroups(L, LR.group);
+
+  // per-lead table, sorted + paged
+  const sortVal = l => ({ lead_created_at: l.created || 0, name: (l.name || '').toLowerCase(), status: STATUS_ORDER.indexOf(l.status), speed: l.speedH ?? 1e9,
+    calls: l.calls, answered: l.answered, inbound: l.inbound, talk: l.talk_sec, last: l.last_at ? Date.parse(l.last_at) : 0, campaign: (l.campaign || '').toLowerCase() })[LR.sort];
+  const sorted = [...L].sort((a,b) => { const x = sortVal(a), y = sortVal(b); return (x > y ? 1 : x < y ? -1 : 0) * LR.dir; });
+  const PAGE = 50, pages = Math.max(1, Math.ceil(sorted.length / PAGE)); LR.page = Math.min(LR.page, pages - 1);
+  const pageRows = sorted.slice(LR.page * PAGE, LR.page * PAGE + PAGE);
+  const th = (k, label, n) => `<th class="${n ? 'n' : ''}"><button class="sortbtn" data-lrsort="${k}">${label}${LR.sort === k ? (LR.dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
+  const leadRow = l => `<tr>
+    <td class="who"><b>${esc(l.name || '(no name)')}</b><small>${l.phone_last4 ? '··' + esc(l.phone_last4) + ' · ' : ''}${esc(l.courseList.join(', ') || '')}</small></td>
+    <td><small>${esc(l.campaign || '—')}</small>${l.platform ? `<br><small class="pace">${esc(PLATFORM[l.platform] || l.platform)}${l.ad ? ' · ' + esc(l.ad) : ''}</small>` : ''}</td>
+    <td>${l.created ? fmtDay(l.created) : '—'}</td>
+    <td><span class="chip ${STATUS_CHIP[l.status]}">${l.status}</span>${l.waitDays != null && l.waitDays > 1 ? `<br><small class="pace">${l.waitDays}d waiting</small>` : ''}</td>
+    <td class="n">${fmtH(l.speedH)}</td>
+    <td class="n">${l.calls || 0}</td>
+    <td class="n">${l.answered || 0}</td>
+    <td class="n">${l.inbound ? `${l.inbound}${l.missed ? ` <small class="pace">(${l.missed} missed)</small>` : ''}` : '0'}</td>
+    <td class="n">${l.talk_sec ? fmtDur(l.talk_sec) : '—'}</td>
+    <td>${l.last_at ? fmtDay(Date.parse(l.last_at)) : '—'}${l.callers ? `<br><small class="pace">${esc(l.callers)}</small>` : ''}</td></tr>`;
+
+  const gRow = g => `<tr><td><b>${esc(g.k)}</b></td><td class="n">${g.n}</td>
+    <td><div class="bar ${pct(g.touched,g.n) < 60 ? 'low' : ''}"><i style="width:${pct(g.touched,g.n)}%"></i></div><div class="pace">${pct(g.touched,g.n)}% contacted</div></td>
+    <td class="n">${pct(g.reached, g.n)}%</td><td class="n"><b>${g.interested}</b></td><td class="n">${pct(g.interested, g.reached)}%</td>
+    <td class="n">${pct(g.unreachable, g.touched)}%</td><td class="n">${fmtH(g.medSpeed)}</td><td class="n">${g.reached ? fmtDur(g.talkPerReached) : '—'}</td><td class="n">${g.calledUs}</td></tr>`;
+
+  const funnel = [['Leads', st.n], ['Contacted', st.touched], ['Reached', st.reached], ['Interested', st.interested]];
+  const batches = Object.values(S.leadRows.filter(l => l.source === 'upload' && l.upload_batch).reduce((m, l) => { (m[l.upload_batch] ||= { b: l.upload_batch, n: 0 }).n++; return m; }, {}));
+  const filterOn = JSON.stringify({...LR, sort: 0, dir: 0, page: 0, group: 0}) !== JSON.stringify({...LR_DEFAULT, sort: 0, dir: 0, page: 0, group: 0});
+
+  return `<section class="card">
+    <div class="top"><div><h2>${pct(st.touched, st.n)}% of ${st.n.toLocaleString()} leads contacted · ${st.interested} interested</h2>
+      <p class="hint">Every lead from your Google Sheet and uploads, matched to calls made on CallTrack phones. ${filterOn ? '<b>Filters on.</b>' : 'All leads.'}</p></div></div>
+    <div class="filters">
+      <label>Lead date from<input type="date" data-lrf="from" value="${esc(LR.from)}"></label>
+      <label>to<input type="date" data-lrf="to" value="${esc(LR.to)}"></label>
+      <label>Course<select data-lrf="course">${opts(uniq(l => l.courseList), LR.course, 'All courses')}</select></label>
+      <label>Campaign<select data-lrf="campaign">${opts(uniq(l => [l.campaign]), LR.campaign, 'All campaigns')}</select></label>
+      <label>Platform<select data-lrf="platform">${opts(uniq(l => [l.platform]), LR.platform, 'All platforms', v => PLATFORM[v] || v)}</select></label>
+      <label>Assigned BD<select data-lrf="bd">${opts(uniq(l => [l.assigned_bd]), LR.bd, 'All BDs', v => `${bdName(v)} (${v})`)}</select></label>
+      <label>Status<select data-lrf="status">${opts(STATUS_ORDER, LR.status, 'All statuses')}</select></label>
+      <label>Source<select data-lrf="source">${opts(['sheet','upload'], LR.source, 'Sheet + uploads', v => v === 'sheet' ? 'Google Sheet' : 'CSV uploads')}</select></label>
+      ${filterOn ? '<button class="btn ghost sm" data-act="lrReset" style="align-self:end">Clear filters</button>' : ''}
+    </div>
+    ${actions}
+    <div class="badges" style="margin-top:16px">
+      <div class="badge"><span>CONTACTED</span><b>${st.touched} of ${st.n}</b><small>${pct(st.touched, st.n)}% · ${st.notContacted} not called yet</small></div>
+      <div class="badge"><span>REACHED</span><b>${st.reached}</b><small>${pct(st.reached, st.n)}% of leads answered at least once</small></div>
+      <div class="badge"><span>INTERESTED</span><b>${st.interested}</b><small>${pct(st.interested, st.reached)}% of reached · ${st.follow} follow up</small></div>
+      <div class="badge"><span>SPEED TO FIRST CALL</span><b>${fmtH(st.medSpeed)}</b><small>median · ${pct(st.within1h, st.speedN)}% within 1 h, ${pct(st.within24h, st.speedN)}% within 24 h</small></div>
+      <div class="badge"><span>EFFORT</span><b>${st.attempts} calls · ${fmtDur(st.talk)}</b><small>${(Math.round(st.attemptsPerTouched*10)/10)} calls per contacted lead · ${st.reached ? fmtDur(st.talkPerReached) : '—'} talk per reached lead</small></div>
+      <div class="badge"><span>LEADS WHO CALLED US</span><b>${st.calledUs}</b><small>${st.inbound} inbound calls · ${st.unreach3} unreachable after 3+ tries</small></div>
+    </div>
+    <div class="funnel">${funnel.map(([k, v], i) => `<div class="frow"><span>${k}</span><div class="bar"><i style="width:${pct(v, st.n)}%;background:${['var(--rep)','var(--gold)','#3B82F6','var(--good)'][i]}"></i></div><b>${v}</b><small class="pace">${pct(v, st.n)}%</small></div>`).join('')}</div>
+    <div class="statusrow">${STATUS_ORDER.map(k => `<button class="chip ${LR.status === k ? 'new' : ''}" data-lrstatus="${LR.status === k ? 'all' : k}">${k}: ${L.filter(l => l.status === k).length}</button>`).join('')}</div>
+  </section>
+
+  <section class="card"><div class="top"><div><h2>For the marketing team</h2><p class="hint">Which campaigns, ads and courses bring leads that answer and show interest. "Unreachable" = we tried but nobody ever answered (a lead-quality signal).</p></div>
+    <label class="hint">Group by <select data-lrf="group">${Object.entries(GROUPS).map(([k,v]) => `<option value="${k}" ${LR.group === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>${GROUPS[LR.group]}</th><th class="n">Leads</th><th>Contacted</th><th class="n">Reached</th><th class="n">Interested</th><th class="n">Interest rate</th><th class="n">Unreachable</th><th class="n">1st call (median)</th><th class="n">Talk / reached</th><th class="n">Called us</th></tr></thead>
+    <tbody>${groups.map(gRow).join('')}</tbody></table></div></section>
+
+  <section class="card"><div class="top"><div><h2>Every lead (${sorted.length.toLocaleString()})</h2><p class="hint">Click a column to sort. "Our calls" = outgoing attempts; "Lead called us" = their calls to us (missed in brackets).</p></div>
+    <input data-lrf="q" placeholder="Search name, last 4 digits, campaign" value="${esc(LR.q)}" aria-label="Search leads" style="min-width:260px"></div>
+    <div class="scroll"><table class="stack"><thead><tr>${th('name','Lead')}${th('campaign','Campaign / ad')}${th('lead_created_at','Lead date')}${th('status','Status')}${th('speed','1st call after',1)}${th('calls','Our calls',1)}${th('answered','Answered',1)}${th('inbound','Lead called us',1)}${th('talk','Talk time',1)}${th('last','Last contact')}</tr></thead>
+    <tbody>${pageRows.map(leadRow).join('') || '<tr><td colspan="10">No leads match these filters.</td></tr>'}</tbody></table></div>
+    <div class="actions" style="margin-top:12px"><button class="btn ghost sm" data-lrpage="-1" ${LR.page === 0 ? 'disabled' : ''}>← Previous</button><span class="hint">Page ${LR.page + 1} of ${pages}</span><button class="btn ghost sm" data-lrpage="1" ${LR.page >= pages - 1 ? 'disabled' : ''}>Next →</button></div></section>
+
+  ${batches.length ? `<section class="card"><h2>CSV uploads</h2><p class="hint">Leads added by upload. Undo removes only that upload's leads (leads also in the Google Sheet stay).</p>
+    <div class="scroll"><table><tbody>${batches.map(b => `<tr><td>${esc(b.b)}</td><td class="n">${b.n} leads</td><td class="n"><button class="btn ghost sm" data-batch="${esc(b.b)}">Undo upload</button></td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
+}
+
+/* ---------------- CSV upload ---------------- */
+const UP = { rows: [], head: [], map: {}, file: '', course: '', bd: '', prepared: null };
+const UP_FIELDS = [['phone','Phone number *'],['name','Name'],['created','Lead date'],['course','Course'],['campaign','Campaign'],['adset','Ad set'],['ad','Ad'],['form','Lead form'],['platform','Platform'],['organic','Is organic'],['city','City'],['bd','Assigned BD'],['id','Lead ID']];
+const UP_GUESS = {   // first matching pattern wins, most exact first
+  phone: [/^phone_number$/i, /^phone$/i, /phone|mobile|whatsapp|handphone|contact.?no|^tel/i],
+  name: [/^full_name$/i, /^name$/i, /full.?name|^nama|customer.?name|lead.?name/i],
+  created: [/^created_time$/i, /^created/i, /^date$/i, /lead.?date|submitted|timestamp|date/i],
+  course: [/^course$/i, /^course.?name$/i, /^programme$/i, /^program$/i, /^course.?interest(ed)?$/i],
+  campaign: [/^campaign_name$/i, /campaign.?name/i, /^campaign$/i],
+  adset: [/^adset_name$/i, /ad.?set.?name/i, /^ad.?set$/i],
+  ad: [/^ad_name$/i, /^ad$/i],
+  form: [/^form_name$/i, /form.?name/i],
+  platform: [/^platform$/i],
+  organic: [/^is_organic$/i, /organic/i],
+  city: [/^city$/i, /city|location|town/i],
+  bd: [/^bd$/i, /assigned|owner|salesperson/i],
+  id: [/^id$/i, /^lead.?id$/i] };
+
+function parseDelimited(text){
+  const firstLine = text.split(/\r?\n/, 1)[0];
+  const delim = (firstLine.match(/\t/g) || []).length > (firstLine.match(/,/g) || []).length ? '\t' : ((firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',');
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i+1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === delim) { row.push(f); f = ''; }
+    else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; }
+    else if (c !== '\r') f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => String(x).trim()));
+}
+function uploadModal(){
+  Object.assign(UP, { rows: [], head: [], map: {}, file: '', course: '', bd: '', prepared: null });
+  openModal(`<h2>Upload leads CSV</h2>
+    <p class="hint">Export from Meta Leads Center (or any spreadsheet saved as CSV) with at least a phone number column. Phone numbers are scrambled in this browser before anything is sent — the same way the phones do it — so real numbers are never stored by CallTrack.</p>
+    <label class="hint" style="display:block;margin:10px 0">Choose file<br><input type="file" id="csvFile" accept=".csv,.tsv,.txt,text/csv"></label>
+    <div id="upBody"></div>`);
+}
+async function readCsvFile(file){
+  if (!file) return;
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let text;
+  if (buf[0] === 0xFF && buf[1] === 0xFE) text = new TextDecoder('utf-16le').decode(buf);        // Meta exports are often UTF-16
+  else if (buf[0] === 0xFE && buf[1] === 0xFF) text = new TextDecoder('utf-16be').decode(buf);
+  else text = new TextDecoder('utf-8').decode(buf);
+  text = text.replace(/^\uFEFF/, '');
+  const rows = parseDelimited(text);
+  if (rows.length < 2) { $('#upBody').innerHTML = '<p class="err">That file has no data rows.</p>'; return; }
+  UP.file = file.name; UP.head = rows[0].map(h => String(h).trim()); UP.rows = rows.slice(1);
+  UP.map = {};
+  UP_FIELDS.forEach(([k]) => { let i = -1; for (const re of UP_GUESS[k]) { i = UP.head.findIndex(h => re.test(h)); if (i >= 0) break; } UP.map[k] = i >= 0 ? String(i) : ''; });
+  if (!UP.map.course) UP.course = file.name.replace(/\.(csv|tsv|txt)$/i, '').replace(/[_-]+/g, ' ').trim();
+  uploadPreview();
+}
+async function sha32(str){
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+const normPhone = raw => { let d = String(raw || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '60' + d.slice(1); return d; };
+function toIso(v){
+  v = String(v || '').trim(); if (!v) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v;
+  const m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})(?:[ T](\d{1,2}):(\d{2}))?/);   // dd/mm/yyyy (Malaysian format)
+  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}T${(m[4]||'09').padStart(2,'0')}:${m[5]||'00'}:00+08:00`; }
+  const d = new Date(v); return isNaN(d) ? '' : d.toISOString();
+}
+async function uploadPreview(){
+  const sel = k => `<select data-map="${k}"><option value="">— not in file —</option>${UP.head.map((h, i) => `<option value="${i}" ${UP.map[k] === String(i) ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>`;
+  const salt = S.mode === 'demo' ? 'demo' : S.org.number_salt;
+  const pi = UP.map.phone;
+  let valid = [], bad = 0, dup = 0;
+  if (pi !== '' && salt) {
+    const seen = new Set();
+    for (const r of UP.rows) {
+      const d = normPhone(String(r[+pi] || '').replace(/^p:/i, ''));
+      if (d.length < 8) { bad++; continue; }
+      if (seen.has(d)) { dup++; continue; }
+      seen.add(d);
+      const get = k => UP.map[k] !== '' && UP.map[k] != null ? String(r[+UP.map[k]] || '').trim() : '';
+      valid.push({ h: await sha32(`${salt}:${d}`), n: get('name'), c: get('course') || UP.course, city: get('city'), bd: get('bd') || UP.bd, id: get('id'),
+        t: toIso(get('created')), l4: d.slice(-4), cmp: get('campaign'), set: get('adset'), ad: get('ad'), form: get('form'),
+        pf: get('platform').toLowerCase(), org: get('organic').toLowerCase() });
+    }
+  }
+  const known = valid.filter(v => S.leads[v.h]).length;
+  UP.prepared = valid;
+  $('#upBody').innerHTML = `
+    <p><b>${esc(UP.file)}</b> · ${UP.rows.length} rows · ${UP.head.length} columns</p>
+    <div class="form">${UP_FIELDS.map(([k, l]) => `<label>${l}${sel(k)}</label>`).join('')}
+      <label>Course for all rows (if no course column)<input id="upCourse" value="${esc(UP.course)}"></label>
+      <label>Assign to BD (optional, e.g. TSH)<input id="upBd" value="${esc(UP.bd)}" maxlength="10"></label></div>
+    ${pi === '' ? '<p class="err">Choose which column holds the phone number.</p>' : !salt ? '<p class="err">Settings not loaded yet — close and try again in a moment.</p>' : `
+    <div class="badges"><div class="badge"><span>READY</span><b>${valid.length}</b><small>leads with a valid phone</small></div>
+      <div class="badge"><span>NEW</span><b>${valid.length - known}</b><small>not in CallTrack yet</small></div>
+      <div class="badge"><span>ALREADY KNOWN</span><b>${known}</b><small>missing details get filled in</small></div></div>
+    <p class="hint">${bad} rows skipped (no valid phone) · ${dup} duplicate phone numbers in the file merged.</p>
+    <div class="actions"><button class="btn" data-act="doUpload" ${valid.length ? '' : 'disabled'}>Upload ${valid.length} leads</button><span id="upMsg" class="hint"></span></div>`}`;
+}
+async function doUpload(){
+  const rows = (UP.prepared || []).map(r => ({ ...r, c: r.c || UP.course, bd: r.bd || UP.bd }));
+  if (!rows.length) return;
+  const batch = `${UP.file} · ${fmtDay(Date.now())} ${fmtTime(Date.now())}`;
+  const msg = $('#upMsg');
+  try {
+    if (S.mode === 'demo') {
+      rows.forEach(r => { if (!S.leads[r.h]) { const l = { number_hash: r.h, name: r.n, courses: r.c, city: r.city, assigned_bd: r.bd || null, lead_created_at: r.t || null, phone_last4: r.l4,
+        campaign: r.cmp || null, adset: r.set || null, ad: r.ad || null, form_name: r.form || null, platform: r.pf || null, source: 'upload', upload_batch: batch };
+        S.leads[r.h] = l; } });
+      S.leadRows = leadStatusFromCalls(S.leads, S.calls, S.org);
+    } else {
+      let added = 0;
+      for (let i = 0; i < rows.length; i += 1000) {
+        msg.textContent = `Uploading ${Math.min(i + 1000, rows.length)} of ${rows.length}…`;
+        const r = await S.sb.rpc('upload_leads', { p_batch: batch, p_rows: rows.slice(i, i + 1000) });
+        if (r.error) throw r.error;
+        added += r.data.new;
+      }
+      await loadLive();
+      msg.textContent = `${added} new leads added.`;
+    }
+    closeModal(); S.tab = 'leads'; render();
+    const m = $('#lrMsg'); if (m) { m.className = 'ok'; m.textContent = `Uploaded ${rows.length} leads from ${UP.file}.`; }
+  } catch (e) { msg.className = 'err'; msg.textContent = 'Upload failed: ' + (e.message || e); }
+}
+async function undoBatch(b){
+  if (S.mode === 'demo') {
+    Object.keys(S.leads).forEach(h => { if (S.leads[h].source === 'upload' && S.leads[h].upload_batch === b) delete S.leads[h]; });
+    S.leadRows = leadStatusFromCalls(S.leads, S.calls, S.org);
+  } else {
+    const r = await S.sb.rpc('delete_upload_batch', { p_batch: b });
+    if (r.error) { S.error = r.error.message; return render(); }
+    await loadLive();
+  }
+  render();
+}
+
+/* ---------------- exports ---------------- */
+const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+const toCsv = rows => '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+function filterLabel(){
+  const p = [];
+  if (LR.from || LR.to) p.push(`Leads ${LR.from ? 'from ' + LR.from : ''}${LR.to ? ' to ' + LR.to : ''}`);
+  if (LR.course !== 'all') p.push('Course: ' + LR.course);
+  if (LR.campaign !== 'all') p.push('Campaign: ' + LR.campaign);
+  if (LR.platform !== 'all') p.push('Platform: ' + (PLATFORM[LR.platform] || LR.platform));
+  if (LR.bd !== 'all') p.push('BD: ' + LR.bd);
+  if (LR.status !== 'all') p.push('Status: ' + LR.status);
+  if (LR.source !== 'all') p.push(LR.source === 'sheet' ? 'Google Sheet leads' : 'Uploaded leads');
+  return p.join(' · ') || 'All leads';
+}
+async function leadCsv(summary){
+  const L = leadFiltered();
+  let rows, name;
+  if (summary) {
+    rows = [[GROUPS[LR.group], 'Leads', 'Contacted', 'Contacted %', 'Reached', 'Reached %', 'Interested', 'Interest rate % (of reached)', 'Follow up', 'Not interested', 'Unreachable', 'Unreachable % (of contacted)', 'Median hours to 1st call', 'Called within 1h %', 'Call attempts', 'Total talk (min)', 'Avg talk per reached lead (min)', 'Leads who called us']]
+      .concat(leadGroups(L, LR.group).map(g => [g.k, g.n, g.touched, pct(g.touched, g.n), g.reached, pct(g.reached, g.n), g.interested, pct(g.interested, g.reached), g.follow, g.notInt, g.unreachable, pct(g.unreachable, g.touched),
+        g.medSpeed == null ? '' : Math.round(g.medSpeed * 10) / 10, pct(g.within1h, g.speedN), g.attempts, Math.round(g.talk / 60), g.reached ? Math.round(g.talkPerReached / 6) / 10 : '', g.calledUs]));
+    name = `CallTrack-lead-summary-by-${LR.group}-${dayKey(Date.now())}.csv`;
+  } else {
+    rows = [['Lead name', 'Phone (last 4)', 'Course', 'Campaign', 'Ad set', 'Ad', 'Platform', 'City', 'Assigned BD', 'Lead date', 'Source', 'Status', 'Hours to 1st call', 'Our call attempts', 'Answered calls', 'Calls from lead', 'Missed calls from lead', 'Total talk (min:sec)', 'Talk on our calls (sec)', 'Talk on their calls (sec)', 'First call', 'Last contact', 'Called by', 'Last outcome', 'Times tagged interested', 'Times tagged follow up']]
+      .concat(L.map(l => [l.name, l.phone_last4, l.courseList.join(', '), l.campaign, l.adset, l.ad, PLATFORM[l.platform] || l.platform || '', l.city, l.assigned_bd, l.created ? new Date(l.created + OFF*60000).toISOString().slice(0,16).replace('T',' ') : '',
+        l.source === 'upload' ? 'Upload: ' + (l.upload_batch || '') : 'Google Sheet', l.status, l.speedH == null ? '' : Math.round(l.speedH * 10) / 10, l.calls, l.answered, l.inbound, l.missed || 0,
+        l.talk_sec ? `${Math.floor(l.talk_sec/60)}:${String(l.talk_sec%60).padStart(2,'0')}` : '', l.talk_out_sec || 0, l.talk_in_sec || 0,
+        l.first_at ? new Date(Date.parse(l.first_at) + OFF*60000).toISOString().slice(0,16).replace('T',' ') : '', l.last_at ? new Date(Date.parse(l.last_at) + OFF*60000).toISOString().slice(0,16).replace('T',' ') : '',
+        l.callers || '', ({interested:'Interested', follow_up:'Follow up', not_interested:'Not interested'})[l.last_outcome] || '', l.n_interested || 0, l.n_follow_up || 0]));
+    name = `CallTrack-lead-list-${dayKey(Date.now())}.csv`;
+  }
+  const msg = $('#lrMsg');
+  try { await saveBlob(name, new Blob([toCsv(rows)], { type: 'text/csv' })); if (msg) { msg.className = 'ok'; msg.textContent = 'Saved ' + name; } }
+  catch (e) { if (msg) { msg.className = e?.code === 'declined' ? 'hint' : 'err'; msg.textContent = e?.code === 'declined' ? 'Cancelled.' : 'Could not save: ' + (e.message || e); } }
+}
+async function leadPdf(){
+  const msg = $('#lrMsg');
+  if (!window.jspdf?.jsPDF || !window.jspdf.jsPDF.API?.autoTable) { msg.className = 'err'; msg.textContent = 'The PDF tool did not load. Check your connection and reload.'; return; }
+  msg.className = 'hint'; msg.textContent = 'Building PDF…';
+  try {
+    const name = `CallTrack-Lead-Report-${dayKey(Date.now())}.pdf`;
+    await saveBlob(name, buildLeadPDF().output('blob'));
+    msg.className = 'ok'; msg.textContent = 'PDF ready: ' + name;
+  } catch (e) { msg.className = e?.code === 'declined' ? 'hint' : 'err'; msg.textContent = e?.code === 'declined' ? 'Cancelled.' : 'Could not create the PDF: ' + (e?.message || e); }
+}
+function buildLeadPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, M0 = 14, CW = W - 2*M0;
+  const L = leadFiltered(), st = leadStats(L);
+  let y = 0;
+  const ensure = h => { if (y + h > 280) { doc.addPage(); y = 18; } };
+  const section = (title, sub) => {
+    ensure(24); y += 6;
+    doc.setFillColor(...GOLD); doc.rect(M0, y - 4.2, 3, 5.5, 'F');
+    doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...INK); doc.text(title, M0 + 6, y);
+    if (sub) { doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED); const ls = doc.splitTextToSize(sub, CW - 6); doc.text(ls, M0 + 6, y + 5); y += 4.2 * ls.length; }
+    y += 4;
+  };
+  const table = (head, body, cols, cell) => {
+    doc.autoTable({ startY: y, head: [head], body, margin: { left: M0, right: M0 }, theme: 'plain',
+      styles: { font: 'helvetica', fontSize: 7.8, textColor: INK, cellPadding: 1.6, lineColor: LINE, lineWidth: { bottom: 0.2 }, overflow: 'linebreak' },
+      headStyles: { fillColor: NAVY, textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.3 },
+      alternateRowStyles: { fillColor: [247,249,252] }, columnStyles: cols || {}, didParseCell: cell });
+    y = doc.lastAutoTable.finalY + 4;
+  };
+  const R = { halign: 'right' };
+
+  // header
+  doc.setFillColor(...NAVY); doc.rect(0, 0, W, 44, 'F'); doc.setFillColor(...GOLD); doc.rect(0, 44, W, 1.6, 'F');
+  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...GOLD);
+  doc.text(`${(S.org.org_name || 'PUMO').toUpperCase()}  ·  LEAD FOLLOW-UP REPORT`, M0, 13);
+  doc.setFontSize(20); doc.setTextColor(255,255,255);
+  doc.text(`${pct(st.touched, st.n)}% of ${st.n} leads contacted · ${st.interested} interested`, M0, 25);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(201,211,227);
+  doc.text(doc.splitTextToSize(filterLabel(), CW)[0], M0, 32);
+  doc.text(`Generated ${fmtDay(Date.now())} at ${fmtTime(Date.now())} · calls matched by scrambled phone number (no recordings)`, M0, 38);
+  y = 52;
+
+  const k = [['Leads', String(st.n), `${st.notContacted} not called yet`], ['Contacted', `${pct(st.touched, st.n)}%`, `${st.touched} leads`],
+    ['Reached', `${pct(st.reached, st.n)}%`, `${st.reached} answered at least once`], ['Interested', String(st.interested), `${pct(st.interested, st.reached)}% of reached`],
+    ['Speed to 1st call', fmtH(st.medSpeed), `median · ${pct(st.within24h, st.speedN)}% within 24 h`], ['Leads who called us', String(st.calledUs), `${st.inbound} inbound calls`]];
+  const bw = (CW - 8) / 3, bh = 21;
+  k.forEach(([l, v, sub], i) => {
+    const x = M0 + (i%3)*(bw + 4), yy = y + Math.floor(i/3)*(bh + 4);
+    doc.setFillColor(i === 3 ? 255 : 244, i === 3 ? 248 : 246, i === 3 ? 225 : 250); doc.roundedRect(x, yy, bw, bh, 2, 2, 'F');
+    if (i === 3) { doc.setFillColor(...GOLD); doc.rect(x, yy, 1.4, bh, 'F'); }
+    doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(l, x + 4, yy + 6);
+    doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...INK); doc.text(v, x + 4, yy + 13.5);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(sub, x + 4, yy + 18.3);
+  });
+  y += 2*bh + 8;
+
+  // funnel
+  section('Lead funnel', 'How far leads get: contacted (we called or they called us), reached (at least one answered call), interested (latest tag).');
+  const fun = [['Leads', st.n, NAVY2], ['Contacted', st.touched, GOLD], ['Reached', st.reached, [59,130,246]], ['Interested', st.interested, GREEN]];
+  fun.forEach(([lbl, v, col]) => {
+    ensure(8);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...INK); doc.text(lbl, M0, y + 3.6);
+    doc.setFillColor(232,237,244); doc.rect(M0 + 26, y, CW - 52, 5, 'F');
+    doc.setFillColor(...col); doc.rect(M0 + 26, y, (CW - 52) * (st.n ? v / st.n : 0), 5, 'F');
+    doc.setFont('helvetica','bold'); doc.text(`${v}  (${pct(v, st.n)}%)`, W - M0, y + 3.6, { align: 'right' });
+    y += 7.5;
+  });
+  y += 2;
+  doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
+  doc.text(`Status: ${STATUS_ORDER.map(s => `${s} ${L.filter(l => l.status === s).length}`).join(' · ')}`, M0, y); y += 6;
+
+  const gHead = ['', 'Leads', 'Contacted', 'Reached', 'Interested', 'Interest rate', 'Unreachable', '1st call (median)', 'Talk / reached'];
+  const gBody = arr => arr.map(g => [g.k, g.n, `${pct(g.touched, g.n)}%`, `${pct(g.reached, g.n)}%`, g.interested, `${pct(g.interested, g.reached)}%`, `${pct(g.unreachable, g.touched)}%`, fmtH(g.medSpeed), g.reached ? fmtDur(g.talkPerReached) : '—']);
+  const gCols = { 0: { fontStyle: 'bold', cellWidth: 52 }, 1: R, 2: R, 3: R, 4: { halign: 'right', fontStyle: 'bold' }, 5: R, 6: R, 7: R, 8: R };
+  const redIfHigh = d => { if (d.section === 'body' && d.column.index === 6 && parseInt(d.cell.raw) >= 50) d.cell.styles.textColor = RED; };
+  [['campaign', 'By campaign'], ['adset', 'By ad set'], ['ad', 'By ad'], ['course', 'By course'], ['platform', 'By platform']].forEach(([g, title]) => {
+    const rows = leadGroups(L, g);
+    if (rows.length <= 1 && rows[0]?.k === '—') return;
+    section(title, g === 'campaign' ? 'Interest rate = interested ÷ reached. Unreachable = share of contacted leads who never answered — high values point to low-quality leads or wrong numbers.' : null);
+    gHead[0] = GROUPS[g]; table([...gHead], gBody(rows.slice(0, 30)), gCols, redIfHigh);
+  });
+  section('By lead week', 'Leads grouped by the week they came in. Older weeks should be close to 100% contacted.');
+  gHead[0] = 'Week'; table([...gHead], gBody(leadGroups(L, 'week').slice(0, 12)), gCols, redIfHigh);
+
+  // speed to lead buckets
+  const sp = L.map(l => l.speedH).filter(v => v != null);
+  const buckets = [['Within 1 hour', v => v <= 1], ['1–4 hours', v => v > 1 && v <= 4], ['4–24 hours', v => v > 4 && v <= 24], ['1–3 days', v => v > 24 && v <= 72], ['Over 3 days', v => v > 72]];
+  section('Speed to first call', `Time from the lead arriving to our first call, for ${sp.length} leads with a lead date. Leads called within the hour answer far more often.`);
+  table(['When we first called', 'Leads', 'Share', 'Reached', 'Interested'],
+    buckets.map(([lbl, f]) => { const g = L.filter(l => l.speedH != null && f(l.speedH)); return [lbl, g.length, `${pct(g.length, sp.length)}%`, `${pct(g.filter(l => l.reached).length, g.length)}%`, g.filter(l => l.status === 'Interested').length]; }),
+    { 0: { fontStyle: 'bold' }, 1: R, 2: R, 3: R, 4: R });
+
+  // per-lead appendix
+  const list = [...L].sort((a,b) => (b.created || 0) - (a.created || 0));
+  section(`Lead list (${list.length}${list.length > 400 ? ', newest 400 shown' : ''})`, 'Our calls = attempts we made · Answered = connected calls either way · Called us = calls from the lead (missed in brackets).');
+  table(['Lead', 'Course', 'Campaign', 'Lead date', 'Status', '1st call', 'Our calls', 'Answ.', 'Called us', 'Talk'],
+    list.slice(0, 400).map(l => [`${l.name || '(no name)'}${l.phone_last4 ? ' ··' + l.phone_last4 : ''}`, l.courseList.join(', '), l.campaign || '—', l.created ? fmtDay(l.created) : '—', l.status, fmtH(l.speedH),
+      l.calls || 0, l.answered || 0, `${l.inbound || 0}${l.missed ? ' (' + l.missed + ')' : ''}`, l.talk_sec ? fmtDur(l.talk_sec) : '—']),
+    { 0: { fontStyle: 'bold', cellWidth: 30 }, 1: { cellWidth: 20 }, 2: { cellWidth: 32 }, 5: R, 6: R, 7: R, 8: R, 9: R },
+    d => { if (d.section === 'body' && d.column.index === 4) { const v = d.cell.raw; d.cell.styles.textColor = v === 'Interested' ? GREEN : v === 'Not contacted' ? RED : INK; d.cell.styles.fontStyle = v === 'Interested' || v === 'Not contacted' ? 'bold' : 'normal'; } });
+
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i); doc.setDrawColor(...LINE); doc.line(M0, 287, W - M0, 287);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
+    doc.text('PUMO CallTrack · Lead follow-up report · call metadata only, no recordings', M0, 291.5);
+    doc.text(`Page ${i} of ${pages}`, W - M0, 291.5, { align: 'right' });
+  }
+  return doc;
 }
 
 function staffTab(){
@@ -1018,7 +1442,17 @@ document.addEventListener('click', async e => {
   if (t.dataset.edit) { editStaff(t.dataset.edit); return; }
   if (t.dataset.camp) { toggleCampaign(t.dataset.camp); return; }
   if (t.dataset.copy) { try { await navigator.clipboard.writeText($('#'+t.dataset.copy).textContent); $('#copyMsg').textContent = 'Copied.'; } catch { $('#copyMsg').textContent = 'Select the text and copy it manually.'; } return; }
+  if (t.dataset.lrsort) { const k = t.dataset.lrsort; LR.dir = LR.sort === k ? -LR.dir : -1; LR.sort = k; LR.page = 0; render(); return; }
+  if (t.dataset.lrpage) { LR.page = Math.max(0, LR.page + Number(t.dataset.lrpage)); render(); return; }
+  if (t.dataset.batch) { undoBatch(t.dataset.batch); return; }
+  if (t.dataset.lrstatus) { LR.status = t.dataset.lrstatus; LR.page = 0; render(); return; }
   const a = t.dataset.act; if (!a) return;
+  if (a === 'upload') uploadModal();
+  if (a === 'doUpload') { t.disabled = true; await doUpload(); t.disabled = false; }
+  if (a === 'lrCsv') leadCsv(false);
+  if (a === 'lrSumCsv') leadCsv(true);
+  if (a === 'lrPdf') { t.disabled = true; await leadPdf(); t.disabled = false; }
+  if (a === 'lrReset') { Object.assign(LR, LR_DEFAULT); render(); }
   if (a === 'close') closeModal();
   if (a === 'add') editStaff(null);
   if (a === 'saveStaff') saveStaff();
@@ -1046,7 +1480,10 @@ document.addEventListener('keydown', e => {
 document.addEventListener('change', e => {
   if (e.target.id === 'teamSel') { S.team = e.target.value; render(); }
   if (e.target.id === 'campSel') { S.campaign = e.target.value; render(); }
-  if (e.target.id === 'leadBdSel') { S.leadBd = e.target.value; render(); }
+  if (e.target.dataset?.lrf) { LR[e.target.dataset.lrf] = e.target.value; LR.page = 0; render(); }
+  if (e.target.id === 'csvFile') readCsvFile(e.target.files[0]);
+  if (e.target.dataset?.map != null) { UP.map[e.target.dataset.map] = e.target.value; uploadPreview(); }
+  if (e.target.id === 'upCourse' || e.target.id === 'upBd') { UP[e.target.id === 'upCourse' ? 'course' : 'bd'] = e.target.value.trim(); }
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 setInterval(() => { if (S.mode === 'live' && !document.hidden && !$('#modal').classList.contains('open')) refresh(); }, 120000);
