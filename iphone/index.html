@@ -116,7 +116,7 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 
 <script>
 {
-const VERSION = 'ios-web-1.1';
+const VERSION = 'ios-web-1.2';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -136,9 +136,9 @@ const S = {
   view: 'tocall', q: '', limit: 40, syncState: 'ok', syncMsg: '',
   camp: LS.get('ct_camp', ''),
   det: LS.get('ct_det', {}),            // digits -> {Email, Qualification, Assigned branch, ...} from LDesk / leads sheet
-  detAt: LS.get('ct_detAt', 0),
+  detAt: LS.get('ct_ver') === 'ios-web-1.2' ? LS.get('ct_detAt', 0) : 0,
 };
-const save = () => { LS.set('ct_leads', S.leads); LS.set('ct_log', S.log); LS.set('ct_pend', S.pend); LS.set('ct_hello', S.hello); LS.set('ct_cfg', S.cfg); LS.set('ct_camp', S.camp); LS.set('ct_det', S.det); LS.set('ct_detAt', S.detAt); };
+const save = () => { LS.set('ct_leads', S.leads); LS.set('ct_log', S.log); LS.set('ct_pend', S.pend); LS.set('ct_hello', S.hello); LS.set('ct_cfg', S.cfg); LS.set('ct_camp', S.camp); LS.set('ct_det', S.det); LS.set('ct_detAt', S.detAt); LS.set('ct_ver', VERSION); };
 
 /* ---------- helpers ---------- */
 const normPhone = raw => { let d = String(raw || '').replace(/^p:/i, '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '60' + d.slice(1); return d; };
@@ -193,7 +193,7 @@ async function pullDetails(){
       const l = byH.get(x.h); if (!l) return;
       const d = Object.assign({}, S.det[l.p] || {}, x.details || {});
       if (x.city && !d.Location) d.Location = x.city;
-      if (x.courses && !d.Course) d.Course = x.courses;
+      if (x.courses) l.course = x.courses;
       if (x.campaign && !d.Campaign) d.Campaign = x.campaign;
       S.det[l.p] = d;
       if (!l.n && x.name) l.n = x.name;
@@ -235,7 +235,7 @@ function render(){
   infos.forEach(({ i }) => { if (!i.calls && !i.answered) counts.tocall++; if (i.outcome === 'follow_up') counts.follow++; });
   const q = S.q.trim().toLowerCase();
   let rows = infos.filter(({ l, i }) => S.view === 'all' || (S.view === 'tocall' ? (!i.calls && !i.answered) : i.outcome === 'follow_up'))
-    .filter(({ l }) => !q || (l.n || '').toLowerCase().includes(q) || l.p.includes(q.replace(/\D/g, '') || '\u0000'));
+    .filter(({ l }) => !q || (l.n || '').toLowerCase().includes(q) || courseOf(l).toLowerCase().includes(q) || l.p.includes(q.replace(/\D/g, '') || '\u0000'));
   rows.sort((a, b) => S.view === 'tocall' ? (b.l.at || 0) - (a.l.at || 0) : (S.view === 'follow' ? a.i.last - b.i.last : (b.i.last || b.l.at || 0) - (a.i.last || a.l.at || 0)));
   const shown = rows.slice(0, S.limit);
   const pend = S.pend;
@@ -255,7 +255,7 @@ function render(){
   <main>
     ${pend ? `<div class="pending"><span>Calling <b>${esc(pend.n || pretty(pend.p))}</b>…</span><span><button class="btn dark" style="min-height:38px;padding:8px 14px" data-act="afterCall">Log it</button></span></div>` : ''}
     ${S.leads.length ? `
-      <div class="search"><input type="search" id="q" placeholder="Search name or number" value="${esc(S.q)}" autocomplete="off"></div>
+      <div class="search"><input type="search" id="q" placeholder="Search name, number or course" value="${esc(S.q)}" autocomplete="off"></div>
       <div class="seg" role="group" aria-label="Lead filter">
         <button data-view="tocall" class="${S.view === 'tocall' ? 'on' : ''}">To call<b>${counts.tocall}</b></button>
         <button data-view="follow" class="${S.view === 'follow' ? 'on' : ''}">Follow up<b>${counts.follow}</b></button>
@@ -263,7 +263,7 @@ function render(){
       </div>
       ${shown.map(({ l, i }) => `<div class="lead">
         <div class="info" data-lead="${l.p}"><h3>${esc(l.n || pretty(l.p))}</h3>
-          <p>${i.outcome ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${l.city ? ' · ' + esc(l.city) : ''}</p></div>
+          <p>${courseOf(l) ? '<b style="color:var(--ink);font-weight:600">' + esc(courseOf(l)) + '</b> · ' : ''}${i.outcome ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${l.city ? ' · ' + esc(l.city) : ''}</p></div>
         <div class="acts"><a class="wabtn" href="https://wa.me/${l.p}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(l.n)}">${ICON.wa}</a>
           <button class="callbtn" data-call="${l.p}" aria-label="Call ${esc(l.n)}">${ICON.phone}</button></div></div>`).join('') || `<p class="empty">${S.view === 'tocall' ? 'Everyone has been called. Nice work.' : 'Nothing here.'}</p>`}
       ${rows.length > shown.length ? `<button class="more" data-act="more">Show ${Math.min(40, rows.length - shown.length)} more</button>` : ''}`
@@ -380,17 +380,28 @@ function menuSheet(){
 }
 
 /* ---------- actions ---------- */
+const BLANK = v => !v || /^(na|n\/a|-|—|not mapped)$/i.test(String(v).trim());
+/* The course they asked about: the sheet tab they came from, else LDesk's Department/Course, else an imported "course" column. */
+function courseOf(l){
+  const d = Object.assign({}, l.det || {}, S.det[l.p] || {});
+  for (const v of [l.course, d.Course, d.Department, d['Course enquired'], d['Course interested'], d.Program, d.Programme]) if (!BLANK(v)) return String(v).trim();
+  return '';
+}
 const DET_ORDER = ['Email','Location','Qualification','State','Profile','Enquired course','Planning to join','Best time to call','Course','Department','Assigned branch','Enquired branch','Campaign branch','Team','Campaign'];
 function leadSheet(p){
   const l = S.leads.find(x => x.p === p); if (!l) return;
   const d = Object.assign({}, l.det || {}, S.det[p] || {});
   if (l.city && !d.Location) d.Location = l.city;
   const keys = DET_ORDER.filter(k => d[k] != null && String(d[k]).trim() !== '').concat(Object.keys(d).filter(k => !DET_ORDER.includes(k) && String(d[k] ?? '').trim() !== '').sort());
+  const LABEL = { 'Enquired course': 'Wants to start' };
+  if (BLANK(d.Course)) delete d.Course;
   const val = (k, v) => k === 'Email' ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : esc(v);
   const calls = S.log.filter(x => x.p === p).sort((a, b) => b.t - a.t).slice(0, 6);
   openSheet(`<h2>${esc(l.n || pretty(p))}</h2>
     <p class="sub">${pretty(p)}${l.src ? ' · ' + esc(l.src) : ''}${l.at ? ' · came in ' + day(l.at) : ''}</p>
-    ${keys.length ? `<dl class="kv">${keys.map(k => `<dt>${esc(k)}</dt><dd>${val(k, d[k])}</dd>`).join('')}</dl>`
+    <div style="background:var(--soft,#F3F5F9);border-radius:12px;padding:12px 14px;margin:0 0 14px"><div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Course enquired</div>
+      <div style="font-size:20px;font-weight:500;margin-top:2px">${esc(courseOf(l)) || '<span style="color:var(--muted);font-size:15px">Not given</span>'}</div></div>
+    ${keys.length ? `<dl class="kv">${keys.map(k => `<dt>${esc(LABEL[k] || k)}</dt><dd>${val(k, d[k])}</dd>`).join('')}</dl>`
       : `<p class="sub">No extra details for this lead yet. They appear after the next sync once the lead is in LDesk or the leads sheet.</p>`}
     ${calls.length ? `<h3 style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px">Your calls</h3>
       ${calls.map(c => `<p class="hist">${day(c.t)} ${time(c.t)} · ${c.d === 'missed' ? 'Missed' : c.s ? (c.d === 'incoming' ? 'In' : 'Out') + ' ' + fmtDur(c.s) : 'No answer'}${c.o && OUT[c.o] ? ' · ' + OUT[c.o][0] : ''}</p>`).join('')}` : ''}
@@ -415,8 +426,8 @@ function mergeLeads(list){
   list.forEach(x => {
     if (!x.p || x.p.length < 8) return;
     const o = by.get(x.p);
-    if (o) { o.n = o.n || x.n; o.city = o.city || x.city; o.at = o.at || x.at; o.src = o.src || x.src; if (x.det && Object.keys(x.det).length) o.det = Object.assign({}, o.det || {}, x.det); updated++; }
-    else { const n = { p: x.p, n: x.n || '', city: x.city || '', src: x.src || '', at: x.at || Date.now(), det: x.det || {} }; S.leads.push(n); by.set(x.p, n); added++; }
+    if (o) { o.n = o.n || x.n; o.city = o.city || x.city; o.at = o.at || x.at; o.src = o.src || x.src; if (x.course && BLANK(o.course)) o.course = x.course; if (x.det && Object.keys(x.det).length) o.det = Object.assign({}, o.det || {}, x.det); updated++; }
+    else { const n = { p: x.p, n: x.n || '', city: x.city || '', src: x.src || '', at: x.at || Date.now(), det: x.det || {}, course: x.course || '' }; S.leads.push(n); by.set(x.p, n); added++; }
   });
   save(); return { added, updated };
 }
@@ -449,12 +460,14 @@ async function importFile(file){
   const iname = find([/^full_name$/i, /^name$/i, /full.?name|^nama|lead.?name|customer/i]);
   const icity = find([/^city$/i, /city|location|town/i]);
   const idate = find([/^created_time$/i, /^created/i, /^date$/i, /received|lead.?date|registered|timestamp|date/i]);
+  const icourse = find([/^course$/i, /^course_name$/i, /course|program/i]);
   const isrc = find([/^source$/i, /^platform$/i, /source|platform/i]);
   const list = rows.slice(1).map(r => {
     const d = Date.parse(String(r[idate] || '').replace(' ', 'T'));
     const det = {};
-    head.forEach((h, k) => { if ([ip, iname, icity, idate, isrc].includes(k) || !h) return; const v = String(r[k] ?? '').trim(); if (v && v !== '—') det[h.replace(/_/g, ' ').replace(/\?$/, '').replace(/^\w/, c => c.toUpperCase())] = v; });
-    return { det, p: normPhone(r[ip]), n: iname >= 0 ? String(r[iname] || '').trim() : '', city: icity >= 0 ? String(r[icity] || '').trim() : '', src: isrc >= 0 ? String(r[isrc] || '').trim() : '', at: isNaN(d) ? null : d };
+    head.forEach((h, k) => { if ([ip, iname, icity, idate, isrc, icourse].includes(k) || !h) return; const v = String(r[k] ?? '').trim(); if (v && v !== '—') det[h.replace(/_/g, ' ').replace(/\?$/, '').replace(/^\w/, c => c.toUpperCase())] = v; });
+    const course = icourse >= 0 ? String(r[icourse] || '').trim() : '';
+    return { det, course, p: normPhone(r[ip]), n: iname >= 0 ? String(r[iname] || '').trim() : '', city: icity >= 0 ? String(r[icity] || '').trim() : '', src: isrc >= 0 ? String(r[isrc] || '').trim() : '', at: isNaN(d) ? null : d };
   });
   return mergeLeads(list);
 }
