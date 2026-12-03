@@ -326,7 +326,7 @@ function demoData(){
     leads[h] = { number_hash: h, name: `${first[i % first.length]} ${last[(i*7) % last.length]}`, courses: course, city: cities[(i*3) % cities.length],
       assigned_bd: i % 3 === 0 ? 'TSH' : i % 3 === 1 ? 'YM' : '', lead_created_at: new Date(created).toISOString(), phone_last4: String(1000 + (i*7919) % 9000),
       campaign: `${course} · Lead form ${i % 4 === 0 ? 'Oct' : 'Nov'}`, adset: adsets[i % 3], ad: ads[(i*2) % 3], form_name: `${course} enquiry form`,
-      platform: i % 5 < 3 ? 'ig' : 'fb', is_organic: false, crm_owner: i % 4 === 0 ? 'Shri Shanjai (LDesk)' : null, crm_stage: i % 4 === 0 ? 'Untouched' : null, source: i % 11 === 0 ? 'upload' : 'sheet', upload_batch: i % 11 === 0 ? 'meta_leads_export_nov.csv · 28 Nov 2026, 10:15' : null }; });
+      platform: i % 5 < 3 ? 'ig' : 'fb', is_organic: false, details: { Email: `${first[i % first.length].toLowerCase().replace(/\s+/g, '')}${i}@gmail.com`, Location: cities[(i*3) % cities.length], Qualification: ['Degree', 'Diploma', 'SPM', 'Masters'][i % 4], 'Planning to join': ['Within a month', 'Next 3 months', 'ASAP', '4-6 months'][i % 4], Profile: ['student', 'working professional', 'graduated/looking for a job'][i % 3] }, crm_owner: i % 4 === 0 ? 'Shri Shanjai (LDesk)' : null, crm_stage: i % 4 === 0 ? 'Untouched' : null, source: i % 11 === 0 ? 'upload' : 'sheet', upload_batch: i % 11 === 0 ? 'meta_leads_export_nov.csv · 28 Nov 2026, 10:15' : null }; });
   return {org, staff, campaigns, calls: enriched, followups: openFollowups(enriched, org), leads, leadRows: leadStatusFromCalls(leads, enriched, org)};
 }
 /* demo only — the live database computes these */
@@ -1026,6 +1026,15 @@ function leadsTab(){
     <div class="scroll"><table><tbody>${batches.map(b => `<tr><td>${esc(b.b)}</td><td class="n">${b.n} leads</td><td class="n"><button class="btn ghost sm" data-batch="${esc(b.b)}">Undo upload</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
 }
 
+const DET_ORDER = ['Email', 'Location', 'Qualification', 'State', 'Profile', 'Enquired course', 'Planning to join', 'Best time to call',
+  'Course', 'Department', 'Assigned branch', 'Enquired branch', 'Campaign branch', 'Team'];
+function detailsHtml(det){
+  if (!det || typeof det !== 'object' || !Object.keys(det).length) return '';
+  const keys = [...DET_ORDER.filter(k => k in det), ...Object.keys(det).filter(k => !DET_ORDER.includes(k)).sort()];
+  const val = (k, v) => k === 'Email' && /@/.test(v) ? `<a href="mailto:${esc(v)}" style="color:inherit">${esc(v)}</a>` : esc(v || '—');
+  return `<h3 style="margin-top:18px">Lead details</h3><p class="hint" style="margin:2px 0 0">From LDesk and the leads sheet's form answers.</p>
+    <div class="kv">${keys.map(k => `<div><span>${esc(k)}</span><b style="overflow-wrap:anywhere">${val(k, String(det[k] ?? ''))}</b></div>`).join('')}</div>`;
+}
 function leadDetail(h){
   const l = S.leadRows.map(leadView).find(x => x.number_hash === h); if (!l) return;
   const kv = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
@@ -1042,6 +1051,7 @@ function leadDetail(h){
       ${kv('Their calls', `${l.inbound || 0}${l.missed ? ` (${l.missed} missed)` : ''}`)}${kv('Total talk', l.talk_sec ? fmtDur(l.talk_sec) : '—')}${kv('Last contact', dt(l.last_at))}
       ${kv('Called by', esc(l.callers || '—'))}${kv('Assigned BD', l.assigned_bd ? esc(bdName(l.assigned_bd)) : '—')}${kv('Platform', esc(PLATFORM[l.platform] || l.platform || '—'))}
       ${kv('Ad set', esc(l.adset || '—'))}${kv('Ad', esc(l.ad || '—'))}${kv('Source', l.source === 'upload' ? 'CSV upload' : 'Google Sheet')}${l.crm_owner ? kv('In LDesk', esc(l.crm_owner + (l.crm_stage ? ' · ' + l.crm_stage : ''))) : ''}</div>
+    ${detailsHtml(l.details)}
     ${cs.length ? `<h3 style="margin-top:18px">Calls</h3><div class="scroll" style="max-height:40vh"><table><thead><tr><th>When</th><th>Type</th><th>Staff</th><th class="n">Length</th><th>Outcome</th></tr></thead><tbody>
       ${cs.map(c => `<tr><td>${fmtDay(T(c))} ${fmtTime(T(c))}</td><td>${dirTxt[c.direction] || c.direction}</td><td>${esc(c.staff_name || '')}</td><td class="n">${c.duration_sec ? fmtDur(c.duration_sec) : '—'}</td><td>${oc[c.outcome] || ''}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="hint" style="margin-top:14px">Call-by-call history shows here for calls in the period loaded on the dashboard.</p>'}`);
