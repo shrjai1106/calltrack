@@ -631,7 +631,7 @@ function render(){
   const CWk = callWeak(M), LWk = lst ? leadWeak(leadsAll, lst) : [];
   const nWeak = [...CWk, ...LWk].filter(x => x.sev === 'high' || x.sev === 'med').length;
   const teams = [...new Set(S.staff.map(s => s.team))].sort();
-  const fuOver = followupList().filter(f => f.overdue).length;
+  const fuOver = leadsAll.length ? callList(leadFiltered()).reduce((a, b) => a + b.rows.length, 0) : followupList().filter(f => f.overdue).length;
   const isToday = S.range === 'today', tg = isToday ? M.tot.expected : M.tot.tgt;
   const scroll = window.scrollY;
   const tabs = [['weak','Weak points',nWeak],['team','Team'],['leads','Leads',lst ? lst.notContacted : 0],['followups','Follow-ups',fuOver],['campaigns','Campaigns'],['setup','Setup']];
@@ -786,12 +786,15 @@ function campTab(M){
 }
 
 function fuTab(){
+  return callListHtml() + fuTagged();
+}
+function fuTagged(){
   const F = followupList(); const over = F.filter(f => f.overdue);
   const row = f => `<tr><td class="who"><b>${esc(f.staff_name)}</b><small>${esc(f.team)}</small></td><td>${fmtDay(f.t)} ${fmtTime(f.t)}</td>
     <td>${fmtDay(f.due)}</td><td>${f.overdue ? `<span class="chip bad">${Math.max(1, Math.floor((Date.now()-f.due)/D))}d overdue</span>` : '<span class="chip">upcoming</span>'}</td>
     <td>${esc(campName(f.campaign_id))}</td><td>${contactHtml(f.number_hash)}</td></tr>`;
   const byStaff = {}; over.forEach(f => byStaff[f.staff_name] = (byStaff[f.staff_name]||0) + 1);
-  return `<section class="card"><h2>${over.length} overdue follow-up${over.length===1?'':'s'}</h2>
+  return `<section class="card"><h2>${over.length} overdue tagged follow-up${over.length===1?'':'s'}</h2>
     <p class="hint">Calls tagged "Follow up" with no call back after ${S.org.follow_up_days} days. Staff also get a reminder on their phone with a Call now button.</p>
     ${Object.keys(byStaff).length ? `<p>${Object.entries(byStaff).sort((a,b)=>b[1]-a[1]).map(([n,c]) => `<span class="chip bad" style="margin:0 6px 6px 0">${esc(n)}: ${c}</span>`).join('')}</p>` : ''}
     <div class="scroll"><table class="stack"><thead><tr><th>Staff</th><th>Tagged</th><th>Due</th><th>Status</th><th>Campaign</th><th>Contact</th></tr></thead>
@@ -816,6 +819,7 @@ const ISSUES = {
   gaveup: { label: 'Unreachable, fewer than 3 tries', test: l => l.status === 'Unreachable' && (l.calls || 0) < 3 && l.last_at && Date.now() - Date.parse(l.last_at) > 2 * D },
   unreach3: { label: 'Never answered after 3+ tries', test: l => l.status === 'Unreachable' && (l.calls || 0) >= 3 },
   notag: { label: 'Spoke, outcome not tagged', test: l => l.status === 'Reached' },
+  quiet: { label: 'Good call, then nothing for 7+ days', test: l => l.reached && (l.talk_sec || 0) >= 180 && l.status !== 'Not interested' && l.last_at && Date.now() - Date.parse(l.last_at) > 7 * D },
   slow: { label: 'First call took over 24 hours', test: l => l.speedH != null && l.speedH > 24 },
 };
 
@@ -824,7 +828,7 @@ function leadView(l){
   const firstOut = l.first_out_at ? Date.parse(l.first_out_at) : null;
   const touched = (l.calls || 0) > 0 || (l.inbound || 0) > 0;
   const reached = (l.answered || 0) > 0;
-  const status = !touched ? 'Not contacted' : !reached ? 'Unreachable'
+  const status = !touched ? 'Not contacted' : l.last_outcome === 'whatsapp' ? 'Follow up' : !reached ? 'Unreachable'
     : l.last_outcome === 'interested' ? 'Interested' : (l.last_outcome === 'follow_up' || l.last_outcome === 'whatsapp') ? 'Follow up' : l.last_outcome === 'not_interested' ? 'Not interested' : 'Reached';
   const speedH = created && firstOut && firstOut >= created ? (firstOut - created) / 3.6e6 : null;
   const week = created ? (() => { const w = weekStart(created); return w; })() : null;
@@ -894,9 +898,62 @@ function verdict(g, st){
   return ['Average', '', 'In line with the other campaigns'];
 }
 
+/* ---------------- CALL LIST — who to call next, one list for the whole team ---------------- */
+const CALL_BUCKETS = [
+  ['missedback', 'They called us, we never spoke', 'Warmest leads. Call back first.'],
+  ['fustale', 'Follow-ups due', 'Tagged Follow up or WhatsApp, no contact since.'],
+  ['quiet', 'Good call, then nothing', 'Spoke 3+ minutes, no contact for 7+ days.'],
+  ['stale', 'New leads not called yet', 'Came in over 24 hours ago, nobody has called.'],
+  ['gaveup', 'One or two tries, then stopped', 'Never answered, fewer than 3 tries.'],
+];
+function callList(L){
+  const seen = new Set();
+  return CALL_BUCKETS.map(([k, title, hint]) => {
+    const rows = L.filter(l => !seen.has(l.number_hash) && (k === 'missedback' || l.status !== 'Not interested') && ISSUES[k].test(l))
+      .sort((a, b) => k === 'stale' ? (b.created || 0) - (a.created || 0) : (Date.parse(b.last_at || 0) || 0) - (Date.parse(a.last_at || 0) || 0));
+    rows.forEach(l => seen.add(l.number_hash));
+    return { k, title, hint, rows };
+  });
+}
+function leadFeedAge(){
+  const ts = S.leadRows.map(l => l.lead_created_at ? Date.parse(l.lead_created_at) : 0).filter(Boolean);
+  if (!ts.length) return null;
+  const newest = Math.max(...ts);
+  return { newest, days: Math.floor((Date.now() - newest) / D) };
+}
+function callListText(B){
+  const line = l => `- ${l.name || '(no name)'}${l.phone_last4 ? ' ··' + l.phone_last4 : ''}${l.courseList.length ? ' · ' + l.courseList.join(', ') : ''}${l.last_at ? ' · last ' + fmtDay(Date.parse(l.last_at)) : l.created ? ' · came in ' + fmtDay(l.created) : ''}`;
+  return `Call list ${fmtDay(Date.now())}\n` + B.filter(b => b.rows.length).map(b => `\n${b.title} (${b.rows.length})\n` + b.rows.map(line).join('\n')).join('\n');
+}
+function callListHtml(){
+  if (!S.leadRows.length) return '';
+  const B = callList(leadFiltered()), total = B.reduce((a, b) => a + b.rows.length, 0), F = leadFeedAge();
+  const row = l => `<tr class="click" tabindex="0" data-lead="${esc(l.number_hash)}">
+    <td class="who"><b>${esc(l.name || '(no name)')}</b><small>${l.phone_last4 ? '··' + esc(l.phone_last4) : ''}${l.courseList.length ? ' · ' + esc(l.courseList.join(', ')) : ''}</small></td>
+    <td>${l.last_at ? fmtDay(Date.parse(l.last_at)) : l.created ? '<span class="pace">came in</span> ' + fmtDay(l.created) : '—'}</td>
+    <td class="n">${l.calls || 0}${l.missed ? ` <span class="pace">· ${l.missed} missed</span>` : ''}</td>
+    <td class="n">${l.talk_sec ? fmtDur(l.talk_sec) : '—'}</td><td><small>${esc(l.last_by || l.callers || '—')}</small></td></tr>`;
+  const SHOW = 8;
+  return `<section class="card" id="callList"><div class="sechead"><div><h2>Call list <span class="pace">${total}</span></h2>
+      <p class="hint">Everyone who needs a call or a message, most urgent first. Each lead shows once. Click a name for its full history.</p></div>
+      <div class="actions" style="margin:0"><button class="btn ghost sm" data-act="copyCallList">Copy list</button><span id="clMsg" class="hint"></span></div></div>
+    ${F && F.days >= 2 ? `<p class="err" style="margin:0 0 12px">No new leads have come in since ${fmtDay(F.newest)}. Upload the latest Meta and website leads, or check the Google Sheet link, so new sign-ups land here.</p>` : ''}
+    ${B.map(b => b.rows.length ? `<h3 style="margin:16px 0 2px">${b.title} <span class="pace">${b.rows.length}</span></h3><p class="hint" style="margin:0 0 6px">${b.hint}</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Lead</th><th>Last contact</th><th class="n">Our calls</th><th class="n">Talk</th><th>Last by</th></tr></thead>
+      <tbody>${b.rows.slice(0, SHOW).map(row).join('')}</tbody></table></div>
+      ${b.rows.length > SHOW ? `<button class="btn link" data-go="${goRef({ issue: b.k })}">Show all ${b.rows.length}</button>` : ''}` : '').join('') || '<p class="empty">Nobody is waiting for a call. Nice work.</p>'}
+  </section>`;
+}
+
 function leadWeak(L, st){
   const out = [], cnt = k => L.filter(ISSUES[k].test).length, fuDays = S.org.follow_up_days ?? 2;
   const go = issue => ({ issue, label: 'Show leads' });
+  const F = leadFeedAge();
+  if (F && F.days >= 2) out.push({ sev: 'high', n: F.days, title: `No new leads since ${fmtDay(F.newest)}`,
+    detail: `The newest lead in the tracker came in ${F.days} days ago. If ads or the website are still bringing sign-ups, they are not reaching the tracker, so nobody is calling them.`, todo: 'Upload the latest Meta and website leads on the Leads tab, or check the Google Sheet link.', go: { tab: 'leads', label: 'Open Leads' } });
+  const qn = cnt('quiet');
+  if (qn) out.push({ sev: 'med', n: qn, title: `${qn} good call${sx(qn)} went quiet`,
+    detail: 'Staff spoke to these leads for 3 minutes or more, then nobody contacted them for a week. They were interested enough to talk.', todo: 'Call or WhatsApp them this week.', go: go('quiet') });
   const n2 = cnt('missedback');
   if (n2) out.push({ sev: 'high', n: n2, title: `${n2} lead${sx(n2)} called us and we never spoke`,
     detail: 'They rang the company phone, the call was missed, and no conversation has happened since. These are your warmest leads.', todo: 'Call them back today.', go: go('missedback') });
@@ -1766,6 +1823,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.lrstatus) { LR.status = t.dataset.lrstatus; LR.page = 0; render(); return; }
   const a = t.dataset.act; if (!a) return;
   if (a === 'upload') uploadModal();
+  if (a === 'copyCallList') { const txt = callListText(callList(leadFiltered())); try { await navigator.clipboard.writeText(txt); $('#clMsg').textContent = 'Copied. Paste it into WhatsApp.'; } catch { $('#clMsg').textContent = 'Could not copy on this browser.'; } return; }
   if (a === 'doUpload') { t.disabled = true; await doUpload(); t.disabled = false; }
   if (a === 'lrCsv') leadCsv(false);
   if (a === 'lrSumCsv') leadCsv(true);

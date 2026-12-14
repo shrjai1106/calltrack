@@ -59,7 +59,7 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 .callbtn{width:48px;height:48px;border-radius:50%;border:0;background:var(--gold);color:var(--navy);display:grid;place-items:center}
 .wabtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--good);text-decoration:none}
 .chip{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--track);color:var(--ink2);margin-right:6px;vertical-align:1px}
-.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.ok{background:var(--good-bg);color:var(--good)}.chip.gold{background:var(--gold);color:var(--navy)}
+.chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.ok{background:var(--good-bg);color:var(--good)}.chip.gold{background:var(--gold);color:var(--navy)}.chip.wa{background:#E3F7EA;color:#11823B}
 .empty{color:var(--muted);text-align:center;padding:40px 10px}
 .more{display:block;margin:6px auto 0;background:none;border:0;color:var(--ink2);font-weight:500;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px;padding:10px}
 /* bottom bar */
@@ -88,6 +88,7 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 .opt.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .opt.on.g{background:var(--good-bg);border-color:var(--good);box-shadow:inset 0 0 0 1px var(--good);color:var(--good)}
 .opt.on.y{background:var(--warn-bg);border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn);color:var(--warn)}
+.opt.on.w{background:#E3F7EA;border-color:#11823B;box-shadow:inset 0 0 0 1px #11823B;color:#11823B}
 .opt.on.r{background:var(--bad-bg);border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad);color:var(--bad)}
 .dur{display:flex;align-items:center;gap:8px}
 .dur button{width:56px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
@@ -116,7 +117,7 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 
 <script>
 {
-const VERSION = 'ios-web-1.2';
+const VERSION = 'ios-web-1.3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -150,7 +151,8 @@ const parseMmss = v => { const m = String(v).trim().match(/^(\d+)(?::(\d{1,2}))?
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m/60)} h ago` : `${Math.round(m/1440)} d ago`; };
 const day = t => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const time = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-const OUT = { interested: ['Interested', 'ok'], follow_up: ['Follow up', 'gold'], not_interested: ['Not interested', ''] };
+const OUT = { interested: ['Interested', 'ok'], follow_up: ['Follow up', 'gold'], whatsapp: ['WhatsApp', 'wa'], not_interested: ['Not interested', ''] };
+const isFollow = i => i.outcome === 'follow_up' || i.outcome === 'whatsapp' || i.callback;
 
 function leadInfo(l){
   const mine = S.log.filter(x => x.p === l.p);
@@ -158,7 +160,9 @@ function leadInfo(l){
   const short = S.hello?.short_call_sec ?? 10;
   const tagged = mine.filter(x => x.o).sort((a,b) => b.t - a.t)[0];
   const last = mine.sort((a,b) => b.t - a.t)[0];
-  return { calls: out.length, answered: mine.filter(x => (x.d === 'outgoing' || x.d === 'incoming') && x.s >= short).length,
+  const lastMiss = mine.find(x => x.d === 'missed');
+  const callback = !!lastMiss && !mine.some(x => x.t > lastMiss.t && (x.d === 'outgoing' || (x.d === 'incoming' && x.s >= short)));
+  return { callback, calls: out.length, answered: mine.filter(x => (x.d === 'outgoing' || x.d === 'incoming') && x.s >= short).length,
     missed: mine.filter(x => x.d === 'missed').length, last: last?.t || 0, outcome: tagged?.o || null, talk: mine.reduce((a,x) => a + (x.s || 0), 0) };
 }
 
@@ -232,9 +236,9 @@ function render(){
   const target = h.target_calls || 40;
   const counts = { tocall: 0, follow: 0, all: S.leads.length };
   const infos = S.leads.map(l => ({ l, i: leadInfo(l) }));
-  infos.forEach(({ i }) => { if (!i.calls && !i.answered) counts.tocall++; if (i.outcome === 'follow_up') counts.follow++; });
+  infos.forEach(({ i }) => { if (!i.calls && !i.answered) counts.tocall++; if (isFollow(i)) counts.follow++; });
   const q = S.q.trim().toLowerCase();
-  let rows = infos.filter(({ l, i }) => S.view === 'all' || (S.view === 'tocall' ? (!i.calls && !i.answered) : i.outcome === 'follow_up'))
+  let rows = infos.filter(({ l, i }) => S.view === 'all' || (S.view === 'tocall' ? (!i.calls && !i.answered) : isFollow(i)))
     .filter(({ l }) => !q || (l.n || '').toLowerCase().includes(q) || courseOf(l).toLowerCase().includes(q) || l.p.includes(q.replace(/\D/g, '') || '\u0000'));
   rows.sort((a, b) => S.view === 'tocall' ? (b.l.at || 0) - (a.l.at || 0) : (S.view === 'follow' ? a.i.last - b.i.last : (b.i.last || b.l.at || 0) - (a.i.last || a.l.at || 0)));
   const shown = rows.slice(0, S.limit);
@@ -263,7 +267,7 @@ function render(){
       </div>
       ${shown.map(({ l, i }) => `<div class="lead">
         <div class="info" data-lead="${l.p}"><h3>${esc(l.n || pretty(l.p))}</h3>
-          <p>${courseOf(l) ? '<b style="color:var(--ink);font-weight:600">' + esc(courseOf(l)) + '</b> · ' : ''}${i.outcome ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${l.city ? ' · ' + esc(l.city) : ''}</p></div>
+          <p>${courseOf(l) ? '<b style="color:var(--ink);font-weight:600">' + esc(courseOf(l)) + '</b> · ' : ''}${i.callback ? '<span class="chip bad">Called you</span>' : i.outcome && OUT[i.outcome] ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${l.city ? ' · ' + esc(l.city) : ''}</p></div>
         <div class="acts"><a class="wabtn" href="https://wa.me/${l.p}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(l.n)}">${ICON.wa}</a>
           <button class="callbtn" data-call="${l.p}" aria-label="Call ${esc(l.n)}">${ICON.phone}</button></div></div>`).join('') || `<p class="empty">${S.view === 'tocall' ? 'Everyone has been called. Nice work.' : 'Nothing here.'}</p>`}
       ${rows.length > shown.length ? `<button class="more" data-act="more">Show ${Math.min(40, rows.length - shown.length)} more</button>` : ''}`
@@ -319,6 +323,7 @@ function afterCallSheet(){
       <div class="opts">
         <button class="opt" data-out="interested" data-c="g">Interested</button>
         <button class="opt" data-out="follow_up" data-c="y">Follow up</button>
+        <button class="opt" data-out="whatsapp" data-c="w">WhatsApp</button>
         <button class="opt" data-out="not_interested" data-c="r">Not interested</button>
       </div>
     </div>
@@ -338,6 +343,7 @@ function logSheet(prefill){
       <button class="opt" data-kind="out_no">I called · no answer</button>
       <button class="opt" data-kind="in_yes">They called · we talked</button>
       <button class="opt" data-kind="missed">They called · I missed it</button>
+      <button class="opt" data-kind="wa">I sent a WhatsApp</button>
     </div>
     <label class="field" style="margin-top:14px">When<input id="lgWhen" type="datetime-local" value="${local}"></label>
     <div id="lgTalk"><div class="q">How long?</div>
@@ -346,6 +352,7 @@ function logSheet(prefill){
       <div class="opts">
         <button class="opt" data-out="interested" data-c="g">Interested</button>
         <button class="opt" data-out="follow_up" data-c="y">Follow up</button>
+        <button class="opt" data-out="whatsapp" data-c="w">WhatsApp</button>
         <button class="opt" data-out="not_interested" data-c="r">Not interested</button>
       </div></div>
     <div class="actions"><button class="btn" data-act="saveLog">Save</button></div><p class="msg" id="lgMsg"></p>`);
@@ -406,7 +413,8 @@ function leadSheet(p){
     ${calls.length ? `<h3 style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px">Your calls</h3>
       ${calls.map(c => `<p class="hist">${day(c.t)} ${time(c.t)} · ${c.d === 'missed' ? 'Missed' : c.s ? (c.d === 'incoming' ? 'In' : 'Out') + ' ' + fmtDur(c.s) : 'No answer'}${c.o && OUT[c.o] ? ' · ' + OUT[c.o][0] : ''}</p>`).join('')}` : ''}
     <div class="actions"><button class="btn" data-call="${p}">Call</button>
-      <a class="btn ghost" href="https://wa.me/${p}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">WhatsApp</a></div>`);
+      <a class="btn ghost" href="https://wa.me/${p}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">WhatsApp</a></div>
+    <div class="actions" style="margin-top:8px"><button class="btn ghost" data-act="waSent" data-p="${p}">Mark WhatsApp sent</button></div>`);
 }
 function startCall(p){
   const l = S.leads.find(x => x.p === p);
@@ -516,6 +524,7 @@ document.addEventListener('click', async e => {
     S.pend = null; save(); closeSheet(); render();
   }
   if (a === 'log') logSheet();
+  if (a === 'waSent') { addLog({ p: t.dataset.p, d: 'outgoing', t: Date.now(), s: 0, o: 'whatsapp', c: S.camp || '' }); closeSheet(); }
   if (a === 'saveLog') {
     const raw = $('#lgWho').value.trim(), msg = $('#lgMsg');
     const fromList = raw.match(/·\s*([+\d][\d\s-]+)$/);
@@ -524,9 +533,11 @@ document.addEventListener('click', async e => {
     const when = Date.parse($('#lgWhen').value); const tt = isNaN(when) ? Date.now() : when;
     const talk = /yes$/.test(AC.kind);
     const s = talk ? Math.max(S.hello?.short_call_sec ?? 10, parseMmss($('#acDur').value) ?? 0) : 0;
-    const d = AC.kind.startsWith('out') ? 'outgoing' : AC.kind === 'in_yes' ? 'incoming' : 'missed';
-    const name = fromList ? raw.replace(/\s*·\s*[+\d][\d\s-]+$/, '') : '';
-    addLog({ p, n: name, d, t: tt, s, o: talk ? AC.o : '', c: S.camp || '' });
+    const wa = AC.kind === 'wa';
+    const d = wa || AC.kind.startsWith('out') ? 'outgoing' : AC.kind === 'in_yes' ? 'incoming' : 'missed';
+    const name = fromList ? raw.replace(/\s*·\s*[+\d][\d\s-]+$/, '') : raw.replace(/[+\d][\d\s-]{6,}/, '').trim();
+    if (!S.leads.some(l => l.p === p)) mergeLeads([{ p, n: name, at: tt, src: 'Logged on iPhone' }]);   // so it shows in Follow up
+    addLog({ p, n: name, d, t: tt, s, o: wa ? 'whatsapp' : talk ? AC.o : '', c: S.camp || '' });
     closeSheet();
   }
   if (a === 'leadsMenu') leadsMenu();
