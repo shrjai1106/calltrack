@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<style>*{touch-action:manipulation}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>*{touch-action:manipulation}html{-webkit-text-size-adjust:100%}</style>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -64,6 +64,9 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 .empty{color:var(--muted);text-align:center;padding:40px 10px}
 .more{display:block;margin:6px auto 0;background:none;border:0;color:var(--ink2);font-weight:500;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px;padding:10px}
 .stage{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink2);margin-top:5px;max-width:100%}
+.stagebtn{appearance:none;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:7px 12px;margin-top:8px;min-height:36px;color:var(--ink);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:7px;max-width:100%}
+.stagebtn i{width:9px;height:9px;border-radius:50%;flex:none}.stagebtn svg{flex:none;color:var(--muted)}
+.due{display:block;font-size:12px;color:var(--muted);margin-top:5px}.due.late{color:var(--bad);font-weight:600}
 .stage i{width:8px;height:8px;border-radius:50%;flex:none}
 .stage em{font-style:normal;font-weight:400;color:var(--muted)}.stage em.late{color:var(--bad);font-weight:600}
 .stagebox{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 10px}
@@ -130,7 +133,7 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 
 <script>
 {
-const VERSION = 'ios-web-1.4';
+const VERSION = 'ios-web-1.5';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -219,8 +222,8 @@ function addEdit(p, x){
   S.edits.push({ id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), p, stage: '', fu: null, note: '', fields: {}, t: Date.now(), sent: false, done: false, ...x });
   EX = null; save(); render(); syncEdits();
 }
-const stageLine = p => { const s = stageOf(p), f = ed(p).fu; const late = f && f < Date.now();
-  return `<div class="stage"><i style="background:${stCol(s)}"></i>${esc(stName(s))}${f ? `<em class="${late ? 'late' : ''}">${late ? 'Was due' : 'Follow up'} ${day(f)} ${time(f)}</em>` : ''}</div>`; };
+const stageLine = p => { const s = stageOf(p), f = ed(p).fu, late = f && f < Date.now();
+  return `<button class="stagebtn" data-act="editStage" data-from="list" data-p="${p}" aria-label="Change stage, now ${esc(stName(s))}"><i style="background:${stCol(s)}"></i>${esc(stName(s))}<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>${f ? `<span class="due ${late ? 'late' : ''}">${late ? 'Was due' : 'Follow up'} ${day(f)}, ${time(f)}</span>` : ''}`; };
 let edBusy = false, edAgain = false;
 async function syncEdits(){
   if (!S.cfg || !S.hello?.salt) return;
@@ -357,9 +360,9 @@ function render(){
       <select class="filter" id="stageF" aria-label="Filter by stage"><option value="">All stages</option>${STAGES.filter(x => inUse.has(x[0]) || x[0] === S.stageF).map(x => `<option value="${esc(x[0])}" ${S.stageF === x[0] ? 'selected' : ''}>${esc(stName(x[0]))} (${inUse.get(x[0]) || 0})</option>`).join('')}</select>
       ${shown.map(({ l, i }) => `<div class="lead">
         <div class="info" data-lead="${l.p}"><h3>${esc(nameOf(l) || pretty(l.p))}</h3>
-          <p>${courseOf(l) ? '<b style="color:var(--ink);font-weight:600">' + esc(courseOf(l)) + '</b> · ' : ''}${i.callback ? '<span class="chip bad">Called you</span>' : i.outcome && OUT[i.outcome] ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${cityOf(l) ? ' · ' + esc(cityOf(l)) : ''}</p>${stageLine(l.p)}</div>
+          <p>${courseOf(l) ? '<b style="color:var(--ink);font-weight:600">' + esc(courseOf(l)) + '</b> · ' : ''}${i.callback ? '<span class="chip bad">Called you</span>' : i.outcome && OUT[i.outcome] ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${cityOf(l) ? ' · ' + esc(cityOf(l)) : ''}</p></div>
         <div class="acts"><a class="wabtn" href="https://wa.me/${l.p}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(nameOf(l))}">${ICON.wa}</a>
-          <button class="callbtn" data-call="${l.p}" aria-label="Call ${esc(nameOf(l))}">${ICON.phone}</button></div></div>`).join('') || `<p class="empty">${S.view === 'tocall' ? S.stageF || S.q ? 'No leads match. Try another stage or search.' : 'Everyone has been called. Nice work.' : S.view === 'follow' && !S.q && !S.stageF ? 'No follow-ups due today.' : 'No leads match. Try another stage or search.'}</p>`}
+          <button class="callbtn" data-call="${l.p}" aria-label="Call ${esc(nameOf(l))}">${ICON.phone}</button></div><div>${stageLine(l.p)}</div></div>`).join('') || `<p class="empty">${S.view === 'tocall' ? S.stageF || S.q ? 'No leads match. Try another stage or search.' : 'Everyone has been called. Nice work.' : S.view === 'follow' && !S.q && !S.stageF ? 'No follow-ups due today.' : 'No leads match. Try another stage or search.'}</p>`}
       ${rows.length > shown.length ? `<button class="more" data-act="more">Show ${Math.min(40, rows.length - shown.length)} more</button>` : ''}`
     : `<div class="empty"><h2 style="font-weight:300;font-size:22px;color:var(--ink)">Add your leads</h2>
         <p>Import the leads file you were sent (CSV), or add a number by hand. Numbers stay on this iPhone.</p>
@@ -554,7 +557,7 @@ function stageSheet(p, all){
     <label class="field" style="margin:16px 0 0">Next follow-up<input id="edFu" type="datetime-local" value="${fu}"></label>
     <div class="quick"><button data-fu="1">Tomorrow 10 am</button><button data-fu="2">In 2 days</button><button data-fu="7">Next week</button></div>
     <label class="field" style="margin-top:14px">Note<textarea id="edNote" placeholder="What happened on the call?">${esc(note)}</textarea></label><p class="msg" id="edMsg" style="margin:0"></p>
-    <div class="actions" style="margin-top:8px"><button class="btn" data-act="saveStage">Save</button><button class="btn ghost" data-act="backLead" data-p="${p}">Cancel</button></div>`);
+    <div class="actions" style="margin-top:8px"><button class="btn" data-act="saveStage">Save</button><button class="btn ghost" data-act="${AC.from === 'list' ? 'close' : 'backLead'}" data-p="${p}">Cancel</button></div>`);
 }
 function editSheet(p){
   const l = S.leads.find(x => x.p === p); if (!l) return;
@@ -624,13 +627,16 @@ async function importFile(file){
   const idate = find([/^created_time$/i, /^created/i, /^date$/i, /received|lead.?date|registered|timestamp|date/i]);
   const icourse = find([/^course$/i, /^course_name$/i, /course|program/i]);
   const isrc = find([/^source$/i, /^platform$/i, /source|platform/i]);
+  const istage = find([/^stage$/i, /^ldesk stage$/i]);
   const list = rows.slice(1).map(r => {
     const d = Date.parse(String(r[idate] || '').replace(' ', 'T'));
     const det = {};
-    head.forEach((h, k) => { if ([ip, iname, icity, idate, isrc, icourse].includes(k) || !h) return; const v = String(r[k] ?? '').trim(); if (v && v !== '—') det[h.replace(/_/g, ' ').replace(/\?$/, '').replace(/^\w/, c => c.toUpperCase())] = v; });
+    head.forEach((h, k) => { if ([ip, iname, icity, idate, isrc, icourse, istage].includes(k) || !h) return; const v = String(r[k] ?? '').trim(); if (v && v !== '—') det[h.replace(/_/g, ' ').replace(/\?$/, '').replace(/^\w/, c => c.toUpperCase())] = v; });
     const course = icourse >= 0 ? String(r[icourse] || '').trim() : '';
     return { det, course, p: normPhone(r[ip]), n: iname >= 0 ? String(r[iname] || '').trim() : '', city: icity >= 0 ? String(r[icity] || '').trim() : '', src: isrc >= 0 ? String(r[isrc] || '').trim() : '', at: isNaN(d) ? null : d };
   });
+  if (istage >= 0) rows.slice(1).forEach(r => { const p = normPhone(r[ip]), v = String(r[istage] || '').trim(); if (p && v && !S.crm[p]) S.crm[p] = v; });
+  EX = null;
   return mergeLeads(list);
 }
 
@@ -657,17 +663,17 @@ document.addEventListener('click', async e => {
     suggestStage(); return;
   }
   if (t.dataset.dur) { const inp = $('#acDur'); const v = Math.max(0, (parseMmss(inp.value) ?? 0) + Number(t.dataset.dur)); inp.value = mmss(v); return; }
-  if (t.dataset.stage) { AC.stage = t.dataset.stage; document.querySelectorAll('[data-stage]').forEach(b => b.classList.toggle('on', b === t)); if (NO_DATE.includes(AC.stage)) $('#edFu').value = ''; return; }
+  if (t.dataset.stage) { AC.stage = t.dataset.stage; document.querySelectorAll('[data-stage]').forEach(b => b.classList.toggle('on', b === t)); const f = $('#edFu'); if (NO_DATE.includes(AC.stage)) f.value = ''; else if (!f.value) f.value = toLocal(at10(1)); return; }
   if (t.dataset.fu) { $('#edFu').value = toLocal(at10(Number(t.dataset.fu))); return; }
   const a = t.dataset.act; if (!a) return;
-  if (a === 'editStage') { AC.stage = ''; AC.fuKeep = null; AC.noteKeep = ''; stageSheet(t.dataset.p); $('#sheet').scrollTop = 0; }
+  if (a === 'editStage') { AC.from = t.dataset.from || ''; AC.stage = ''; AC.fuKeep = null; AC.noteKeep = ''; stageSheet(t.dataset.p); $('#sheet').scrollTop = 0; }
   if (a === 'allStages') { AC.fuKeep = $('#edFu').value; AC.noteKeep = $('#edNote').value; stageSheet(AC.p, true); }
   if (a === 'backLead') leadSheet(t.dataset.p);
   if (a === 'saveStage') {
     const x = readEdit(AC.p, AC.stage), v = $('#edFu').value, msg = $('#edMsg');
     if (!x) { msg.className = 'msg err'; msg.textContent = 'Nothing has changed yet.'; return; }
     if (x.stage && !v && !NO_DATE.includes(x.stage)) { msg.className = 'msg err'; msg.textContent = 'Pick a follow-up date. LDesk needs one for this stage.'; return; }
-    addEdit(AC.p, x); leadSheet(AC.p);
+    addEdit(AC.p, x); if (AC.from === 'list') closeSheet(); else leadSheet(AC.p);
   }
   if (a === 'editLead') { editSheet(t.dataset.p); $('#sheet').scrollTop = 0; }
   if (a === 'saveLead') {
@@ -736,7 +742,7 @@ document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.tar
 document.addEventListener('change', e => { if (e.target.id === 'stageF') { S.stageF = e.target.value; S.limit = 40; render(); } if (e.target.id === 'acStage') AC.touched = true; });
 $('#csvFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const r = await importFile(f); closeSheet(); render(); openSheet(`<h2>Imported</h2><p class="sub">${r.added} new lead${r.added === 1 ? '' : 's'} added${r.updated ? `, ${r.updated} already in your list` : ''}.</p><div class="actions"><button class="btn" data-act="close">Done</button></div>`); }
+  try { const r = await importFile(f); S.edAt = 0; S.detAt = 0; closeSheet(); render(); sync(); openSheet(`<h2>Imported</h2><p class="sub">${r.added} new lead${r.added === 1 ? '' : 's'} added${r.updated ? `, ${r.updated} already in your list` : ''}.</p><div class="actions"><button class="btn" data-act="close">Done</button></div>`); }
   catch (err) { openSheet(`<h2>Couldn't import</h2><p class="sub">${esc(err.message)}</p>`); }
 });
 document.addEventListener('click', e => { if (e.target.closest('[data-act="close"]')) closeSheet(); });
@@ -749,6 +755,30 @@ document.addEventListener('visibilitychange', () => {
   else if (S.pend.hiddenAt) { S.pend.backAt = Date.now(); save(); render(); afterCallSheet(); }
 });
 window.addEventListener('online', sync);
+
+/* no zoom on double tap: the second quick tap still counts as a normal tap */
+{ let st = null, last = { t: 0, x: 0, y: 0 };
+  document.addEventListener('touchstart', e => { const c = e.touches[0]; st = e.touches.length === 1 ? { x: c.clientX, y: c.clientY } : null; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    const c = e.changedTouches[0]; if (!st || Math.hypot(c.clientX - st.x, c.clientY - st.y) > 10) { last.t = 0; return; }
+    const again = e.timeStamp - last.t < 400 && Math.hypot(c.clientX - last.x, c.clientY - last.y) < 40;
+    last = { t: e.timeStamp, x: c.clientX, y: c.clientY };
+    if (!again || e.target.closest('input,textarea,select,a')) return;
+    e.preventDefault(); e.target.closest('button,[data-lead],#scrim')?.click();
+  }, { passive: false });
+  document.addEventListener('dblclick', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
+}
+/* the home-screen app can hold an old copy: when a newer version is online, load it (never in the middle of something) */
+async function checkUpdate(){
+  try {
+    const txt = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
+    const v = (txt.match(/const VERSION = '([^']+)'/) || [])[1];
+    if (!v || v === VERSION || LS.get('ct_tried', '') === v || S.pend || $('#sheet').classList.contains('open') || S.q) return;
+    LS.set('ct_tried', v); save(); location.replace(location.pathname + '?v=' + encodeURIComponent(v));
+  } catch {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkUpdate, 1500); });
 
 render();
 if (S.cfg) {
