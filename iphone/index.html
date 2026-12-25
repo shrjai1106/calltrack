@@ -63,6 +63,18 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 .chip.bad{background:var(--bad-bg);color:var(--bad)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.ok{background:var(--good-bg);color:var(--good)}.chip.gold{background:var(--gold);color:var(--navy)}.chip.wa{background:#E3F7EA;color:#11823B}
 .empty{color:var(--muted);text-align:center;padding:40px 10px}
 .more{display:block;margin:6px auto 0;background:none;border:0;color:var(--ink2);font-weight:500;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px;padding:10px}
+.stage{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink2);margin-top:5px;max-width:100%}
+.stage i{width:8px;height:8px;border-radius:50%;flex:none}
+.stage em{font-style:normal;font-weight:400;color:var(--muted)}.stage em.late{color:var(--bad);font-weight:600}
+.stagebox{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.stagebox b{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:500}.stagebox b i{width:10px;height:10px;border-radius:50%}
+.stagebox small{display:block;color:var(--muted);font-size:13px;margin-top:2px}.stagebox>span:last-child{font-weight:600;font-size:14px;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px}
+.stages{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stages .opt{display:flex;align-items:center;gap:8px;padding:10px 12px;text-align:left}.stages .opt i{width:9px;height:9px;border-radius:50%;flex:none}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 0}.quick button{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:14px;min-height:40px}
+.filter{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;margin:0 0 12px}
+.field textarea{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;font-size:16px;color:var(--ink);min-height:84px;resize:vertical}
+.waitld{background:var(--warn-bg);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:14px}
 /* bottom bar */
 .dock{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);
   padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;z-index:5}
@@ -118,7 +130,7 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 
 <script>
 {
-const VERSION = 'ios-web-1.3';
+const VERSION = 'ios-web-1.4';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -138,9 +150,12 @@ const S = {
   view: 'tocall', q: '', limit: 40, syncState: 'ok', syncMsg: '',
   camp: LS.get('ct_camp', ''),
   det: LS.get('ct_det', {}),            // digits -> {Email, Qualification, Assigned branch, ...} from LDesk / leads sheet
-  detAt: LS.get('ct_ver') === 'ios-web-1.2' ? LS.get('ct_detAt', 0) : 0,
+  edits: LS.get('ct_edits', []),        // stage changes, notes and corrections [{id,p,h,stage,fu,note,fields,t,sent,done}]
+  crm: LS.get('ct_crm', {}),            // digits -> stage LDesk had when last copied
+  edAt: 0, stageF: '',
+  detAt: LS.get('ct_ver') && LS.get('ct_ver') !== 'ios-web-1.1' ? LS.get('ct_detAt', 0) : 0,
 };
-const save = () => { LS.set('ct_leads', S.leads); LS.set('ct_log', S.log); LS.set('ct_pend', S.pend); LS.set('ct_hello', S.hello); LS.set('ct_cfg', S.cfg); LS.set('ct_camp', S.camp); LS.set('ct_det', S.det); LS.set('ct_detAt', S.detAt); LS.set('ct_ver', VERSION); };
+const save = () => { LS.set('ct_leads', S.leads); LS.set('ct_log', S.log); LS.set('ct_pend', S.pend); LS.set('ct_hello', S.hello); LS.set('ct_cfg', S.cfg); LS.set('ct_camp', S.camp); LS.set('ct_det', S.det); LS.set('ct_detAt', S.detAt); LS.set('ct_edits', S.edits); LS.set('ct_crm', S.crm); LS.set('ct_ver', VERSION); };
 
 /* ---------- helpers ---------- */
 const normPhone = raw => { let d = String(raw || '').replace(/^p:/i, '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '60' + d.slice(1); return d; };
@@ -154,6 +169,8 @@ const day = t => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day
 const time = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const OUT = { interested: ['Interested', 'ok'], follow_up: ['Follow up', 'gold'], whatsapp: ['WhatsApp', 'wa'], not_interested: ['Not interested', ''] };
 const isFollow = i => i.outcome === 'follow_up' || i.outcome === 'whatsapp' || i.callback;
+/* a follow-up date decides when a lead shows here: on the day it is due, not before */
+const needsFollow = (l, i) => { if (i.callback) return true; const f = ed(l.p).fu; if (f) return f <= endToday(); return !NO_DATE.includes(stageOf(l.p)) && isFollow(i); };
 
 function leadInfo(l){
   const mine = S.log.filter(x => x.p === l.p);
@@ -165,6 +182,74 @@ function leadInfo(l){
   const callback = !!lastMiss && !mine.some(x => x.t > lastMiss.t && (x.d === 'outgoing' || (x.d === 'incoming' && x.s >= short)));
   return { callback, calls: out.length, answered: mine.filter(x => (x.d === 'outgoing' || x.d === 'incoming') && x.s >= short).length,
     missed: mine.filter(x => x.d === 'missed').length, last: last?.t || 0, outcome: tagged?.o || null, talk: mine.reduce((a,x) => a + (x.s || 0), 0) };
+}
+
+/* ---------- LDesk stages and lead edits ----------
+   Stage names match LDesk exactly. An edit is saved here first, sent to CallTrack, then copied into LDesk (done = true). */
+const STAGES = [['Untouched','#94A3B8'],['Ringing','#F59E0B'],['Cold','#60A5FA'],['Warm','#FB923C'],['Hot','#EF4444'],['Positive','#22C55E'],['Will Update','#A855F7'],['Not Interested','#6B7280'],
+  ['Demo Scheduled','#A855F7'],['Walkin','#A855F7'],['Registration','#A855F7'],['Pay Fees','#A855F7'],['Submitted','#14B8A6'],['Joined','#16A34A'],
+  ['Not Reachable','#A855F7'],['Swithoff','#A855F7'],['Call Reject','#A855F7'],['Out Of Service','#A855F7'],['Number Does Not Exist','#A855F7'],['Not Enquired','#A855F7'],['Looking For Job','#A855F7'],['Ready For Placement','#A855F7'],['Tool Test','#A855F7'],['Other Language','#EC4899'],['Scrap','#6B7280'],['INACTIVE','#EC4899']];
+const MAIN_STAGES = 8;
+const NO_DATE = ['Not Interested', 'Joined', 'Scrap', 'INACTIVE', 'Number Does Not Exist'];
+const EARLY = ['', 'Untouched', 'Ringing', 'Will Update', 'Cold', 'Warm', 'Not Reachable', 'Swithoff', 'Call Reject'];   // a call result may replace these on its own
+const stName = s => s === 'Swithoff' ? 'Switched off' : s === 'INACTIVE' ? 'Inactive' : s === 'Walkin' ? 'Walk-in' : s;
+const stCol = s => (STAGES.find(x => x[0].toLowerCase() === String(s || '').toLowerCase()) || [0, '#94A3B8'])[1];
+let EX = null;                                                   // per-lead index of edits, rebuilt after each change
+function editIndex(){
+  if (EX) return EX;
+  EX = new Map();
+  S.edits.slice().sort((a, b) => a.t - b.t).forEach(e => {
+    const o = EX.get(e.p) || { stage: '', fu: null, fields: {}, notes: [], wait: 0 };
+    if (e.stage) { o.stage = e.stage; o.fu = e.fu || null; } else if (e.fu) o.fu = e.fu;
+    Object.assign(o.fields, e.fields || {});
+    if (e.note) o.notes.push(e);
+    if (!e.done) o.wait++;
+    EX.set(e.p, o);
+  });
+  return EX;
+}
+const ed = p => editIndex().get(p) || { stage: '', fu: null, fields: {}, notes: [], wait: 0 };
+const stageOf = p => String(ed(p).stage || S.crm[p] || 'Untouched').split(' · ')[0];
+const nameOf = l => ed(l.p).fields.name || l.n || '';
+const cityOf = l => ed(l.p).fields.city || l.city || '';
+const endToday = () => new Date().setHours(23, 59, 59, 999);
+const toLocal = t => { const d = new Date(t); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const at10 = days => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(10, 0, 0, 0); return d.getTime(); };
+function addEdit(p, x){
+  S.edits.push({ id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), p, stage: '', fu: null, note: '', fields: {}, t: Date.now(), sent: false, done: false, ...x });
+  EX = null; save(); render(); syncEdits();
+}
+const stageLine = p => { const s = stageOf(p), f = ed(p).fu; const late = f && f < Date.now();
+  return `<div class="stage"><i style="background:${stCol(s)}"></i>${esc(stName(s))}${f ? `<em class="${late ? 'late' : ''}">${late ? 'Was due' : 'Follow up'} ${day(f)} ${time(f)}</em>` : ''}</div>`; };
+let edBusy = false, edAgain = false;
+async function syncEdits(){
+  if (!S.cfg || !S.hello?.salt) return;
+  if (edBusy) { edAgain = true; return; }
+  edBusy = true;
+  try {
+    const byH = new Map();
+    for (const l of S.leads) { if (!l.h) l.h = await sha32(`${S.hello.salt}:${l.p}`); byH.set(l.h, l.p); }
+    const todo = S.edits.filter(e => !e.sent).slice(0, 200);
+    for (const e of todo) if (!e.h) e.h = await sha32(`${S.hello.salt}:${e.p}`);
+    const send = todo.map(e => ({ id: e.id, h: e.h, l4: e.p.slice(-4), stage: e.stage || '', fu: e.fu || null, note: e.note || '', fields: e.fields || {}, t: e.t }));
+    const hs = [...byH.keys()];
+    for (let i = 0; i === 0 || i < hs.length; i += 1000) {
+      const j = await rpc('device_lead_sync', { p_staff_code: S.cfg.c, p_device_key: S.cfg.d, p_edits: i === 0 ? send : [], p_hashes: hs.slice(i, i + 1000) });
+      if (i === 0) todo.forEach(e => e.sent = true);
+      (j?.stages || []).forEach(x => { const p = byH.get(x.h); if (p) S.crm[p] = x.s; });
+      const have = new Map(S.edits.map(e => [e.id, e]));
+      (j?.edits || []).forEach(x => {
+        const p = byH.get(x.h); if (!p) return;
+        const o = have.get(x.id);
+        if (o) { o.done = x.done; o.sent = true; }
+        else S.edits.push({ id: x.id, p, h: x.h, stage: x.stage || '', fu: x.fu, note: x.note || '', fields: x.fields || {}, t: x.t, by: x.by, sent: true, done: x.done });
+      });
+    }
+    S.edAt = Date.now(); S.edErr = '';
+  } catch (e) { S.edErr = navigator.onLine === false ? 'offline' : (e.message || String(e)); }
+  edBusy = false; EX = null; save();
+  if (!document.activeElement || document.activeElement.id !== 'q') render();
+  if (edAgain) { edAgain = false; syncEdits(); }
 }
 
 /* ---------- server ---------- */
@@ -209,7 +294,7 @@ async function pullDetails(){
 let syncing = false;
 async function sync(){
   if (!S.cfg || syncing) return;
-  syncing = true;
+  syncing = true; S.edErr = '';
   try {
     if (!S.hello?.salt) await hello();
     for (const x of S.log) if (!x.h) x.h = await sha32(`${S.hello.salt}:${x.p}`);
@@ -227,6 +312,7 @@ async function sync(){
     S.syncMsg = navigator.onLine === false ? 'Offline · will send later' : 'Not sent: ' + (e.message || e);
   }
   syncing = false; save(); render();
+  if (S.syncState === 'ok' && (S.edits.some(e => !e.sent) || Date.now() - S.edAt > 60000)) syncEdits();
 }
 
 /* ---------- rendering ---------- */
@@ -237,11 +323,13 @@ function render(){
   const target = h.target_calls || 40;
   const counts = { tocall: 0, follow: 0, all: S.leads.length };
   const infos = S.leads.map(l => ({ l, i: leadInfo(l) }));
-  infos.forEach(({ i }) => { if (!i.calls && !i.answered) counts.tocall++; if (isFollow(i)) counts.follow++; });
+  infos.forEach(({ l, i }) => { if (!i.calls && !i.answered) counts.tocall++; if (needsFollow(l, i)) counts.follow++; });
   const q = S.q.trim().toLowerCase();
-  let rows = infos.filter(({ l, i }) => S.view === 'all' || (S.view === 'tocall' ? (!i.calls && !i.answered) : isFollow(i)))
-    .filter(({ l }) => !q || (l.n || '').toLowerCase().includes(q) || courseOf(l).toLowerCase().includes(q) || l.p.includes(q.replace(/\D/g, '') || '\u0000'));
-  rows.sort((a, b) => S.view === 'tocall' ? (b.l.at || 0) - (a.l.at || 0) : (S.view === 'follow' ? a.i.last - b.i.last : (b.i.last || b.l.at || 0) - (a.i.last || a.l.at || 0)));
+  let rows = infos.filter(({ l, i }) => S.view === 'all' || (S.view === 'tocall' ? (!i.calls && !i.answered) : needsFollow(l, i)))
+    .filter(({ l }) => !S.stageF || stageOf(l.p) === S.stageF)
+    .filter(({ l }) => !q || nameOf(l).toLowerCase().includes(q) || courseOf(l).toLowerCase().includes(q) || l.p.includes(q.replace(/\D/g, '') || '\u0000'));
+  rows.sort((a, b) => S.view === 'tocall' ? (b.l.at || 0) - (a.l.at || 0) : (S.view === 'follow' ? (ed(a.l.p).fu || a.i.last) - (ed(b.l.p).fu || b.i.last) : (b.i.last || b.l.at || 0) - (a.i.last || a.l.at || 0)));
+  const inUse = new Map(); S.leads.forEach(l => { const s = stageOf(l.p); inUse.set(s, (inUse.get(s) || 0) + 1); });
   const shown = rows.slice(0, S.limit);
   const pend = S.pend;
 
@@ -266,11 +354,12 @@ function render(){
         <button data-view="follow" class="${S.view === 'follow' ? 'on' : ''}">Follow up<b>${counts.follow}</b></button>
         <button data-view="all" class="${S.view === 'all' ? 'on' : ''}">All<b>${counts.all}</b></button>
       </div>
+      <select class="filter" id="stageF" aria-label="Filter by stage"><option value="">All stages</option>${STAGES.filter(x => inUse.has(x[0]) || x[0] === S.stageF).map(x => `<option value="${esc(x[0])}" ${S.stageF === x[0] ? 'selected' : ''}>${esc(stName(x[0]))} (${inUse.get(x[0]) || 0})</option>`).join('')}</select>
       ${shown.map(({ l, i }) => `<div class="lead">
-        <div class="info" data-lead="${l.p}"><h3>${esc(l.n || pretty(l.p))}</h3>
-          <p>${courseOf(l) ? '<b style="color:var(--ink);font-weight:600">' + esc(courseOf(l)) + '</b> · ' : ''}${i.callback ? '<span class="chip bad">Called you</span>' : i.outcome && OUT[i.outcome] ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${l.city ? ' · ' + esc(l.city) : ''}</p></div>
-        <div class="acts"><a class="wabtn" href="https://wa.me/${l.p}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(l.n)}">${ICON.wa}</a>
-          <button class="callbtn" data-call="${l.p}" aria-label="Call ${esc(l.n)}">${ICON.phone}</button></div></div>`).join('') || `<p class="empty">${S.view === 'tocall' ? 'Everyone has been called. Nice work.' : 'Nothing here.'}</p>`}
+        <div class="info" data-lead="${l.p}"><h3>${esc(nameOf(l) || pretty(l.p))}</h3>
+          <p>${courseOf(l) ? '<b style="color:var(--ink);font-weight:600">' + esc(courseOf(l)) + '</b> · ' : ''}${i.callback ? '<span class="chip bad">Called you</span>' : i.outcome && OUT[i.outcome] ? `<span class="chip ${OUT[i.outcome][1]}">${OUT[i.outcome][0]}</span>` : !i.calls && !i.answered ? `<span class="chip bad">Not called</span>` : !i.answered ? `<span class="chip warn">No answer ×${i.calls}</span>` : `<span class="chip">Spoke</span>`}${i.last ? 'Last ' + ago(i.last) : l.at ? 'Came in ' + ago(l.at) : ''}${cityOf(l) ? ' · ' + esc(cityOf(l)) : ''}</p>${stageLine(l.p)}</div>
+        <div class="acts"><a class="wabtn" href="https://wa.me/${l.p}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(nameOf(l))}">${ICON.wa}</a>
+          <button class="callbtn" data-call="${l.p}" aria-label="Call ${esc(nameOf(l))}">${ICON.phone}</button></div></div>`).join('') || `<p class="empty">${S.view === 'tocall' ? S.stageF || S.q ? 'No leads match. Try another stage or search.' : 'Everyone has been called. Nice work.' : S.view === 'follow' && !S.q && !S.stageF ? 'No follow-ups due today.' : 'No leads match. Try another stage or search.'}</p>`}
       ${rows.length > shown.length ? `<button class="more" data-act="more">Show ${Math.min(40, rows.length - shown.length)} more</button>` : ''}`
     : `<div class="empty"><h2 style="font-weight:300;font-size:22px;color:var(--ink)">Add your leads</h2>
         <p>Import the leads file you were sent (CSV), or add a number by hand. Numbers stay on this iPhone.</p>
@@ -293,7 +382,7 @@ function renderSetup(app){
     <p class="msg" id="setupMsg" style="color:#FFC933"></p>
     <ol><li>After connecting: <b>Share → Add to Home Screen</b> so it opens like an app.</li>
       <li>Always start calls from CallTrack, so each one is logged.</li>
-      <li>Only scrambled numbers are sent. No calls are recorded.</li></ol>
+      <li>Phone numbers stay on this iPhone. Stages, notes and edits are sent to CallTrack. No calls are recorded.</li></ol>
   </div>`;
 }
 
@@ -301,12 +390,37 @@ function renderSetup(app){
 function openSheet(html){ $('#sheetBody').innerHTML = html; $('#scrim').classList.add('open'); $('#sheet').classList.add('open'); }
 function closeSheet(){ $('#scrim').classList.remove('open'); $('#sheet').classList.remove('open'); }
 const AC = {};          // after-call form state
+const OUT_STAGE = { interested: 'Warm', follow_up: 'Will Update', whatsapp: 'Will Update', not_interested: 'Not Interested' };
+const stageSelect = (id, cur) => `<select id="${id}">${STAGES.map(x => `<option value="${esc(x[0])}" ${x[0] === cur ? 'selected' : ''}>${esc(stName(x[0]))}</option>`).join('')}</select>`;
+const callStage = p => `<div class="q">Lead stage and next step</div>
+    <label class="field">Stage${stageSelect('acStage', stageOf(p))}</label>
+    <label class="field" style="margin-bottom:0">Next follow-up<input id="edFu" type="datetime-local" value="${ed(p).fu && ed(p).fu > Date.now() ? toLocal(ed(p).fu) : ''}"></label>
+    <div class="quick"><button data-fu="1">Tomorrow 10 am</button><button data-fu="2">In 2 days</button><button data-fu="7">Next week</button></div>
+    <label class="field" style="margin-top:14px">Note<textarea id="edNote" placeholder="What happened on the call?"></textarea></label>`;
+/* move the stage along with the call result, unless he picked one himself or the lead is already further on */
+function suggestStage(){
+  const sel = $('#acStage'); if (!sel || AC.touched) return;
+  const cur = stageOf(AC.p); let s = cur;
+  if (AC.ans === 'no') s = ['', 'Untouched'].includes(cur) ? 'Ringing' : cur;
+  else if (AC.ans === 'yes' && AC.o && EARLY.includes(cur)) s = OUT_STAGE[AC.o];
+  sel.value = s;
+  const f = $('#edFu');   // LDesk needs a next date with most stage changes, so suggest one he can change
+  if (s !== cur && !NO_DATE.includes(s)) { if (!f.value) { f.value = toLocal(at10(1)); AC.autoFu = f.value; } }
+  else if (AC.autoFu && f.value === AC.autoFu) f.value = '';
+}
+/* returns the edit to save, or null when nothing changed */
+function readEdit(p, stage){
+  const v = $('#edFu')?.value, fu = v ? Date.parse(v) : null, note = ($('#edNote')?.value || '').trim();
+  const e = { stage: stage && stage !== stageOf(p) ? stage : '', fu: fu && Math.abs(fu - (ed(p).fu || 0)) > 59999 ? fu : null, note };
+  if (e.stage && fu) e.fu = fu;
+  return e.stage || e.fu || e.note ? e : null;
+}
 
 function afterCallSheet(){
   const p = S.pend; if (!p) return;
   const away = p.hiddenAt ? Math.max(0, (p.backAt || Date.now()) - p.hiddenAt) / 1000 : 0;
   const est = Math.max(0, Math.round((away - 12) / 5) * 5);
-  Object.assign(AC, { ans: null, s: est, o: '' });
+  Object.assign(AC, { ans: null, s: est, o: '', p: p.p, touched: false, autoFu: '' });
   const camps = S.hello?.campaigns || [];
   openSheet(`<h2>${esc(p.n || pretty(p.p))}</h2>
     <p class="sub">${pretty(p.p)} · started ${time(p.tapAt)}${away ? ` · you were away ${fmtDur(away)}` : ''}</p>
@@ -328,13 +442,14 @@ function afterCallSheet(){
         <button class="opt" data-out="not_interested" data-c="r">Not interested</button>
       </div>
     </div>
+    <div id="acStageBox" class="hide">${callStage(p.p)}</div>
     ${camps.length ? `<div class="q">Calling for</div><div class="field" style="margin:0"><select id="acCamp"><option value="">—</option>${camps.map(c => `<option value="${c.id}" ${String(S.camp) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>` : ''}
     <div class="actions"><button class="btn" data-act="saveAfter" disabled id="acSave">Save</button></div>`);
 }
 
 function logSheet(prefill){
-  Object.assign(AC, { kind: 'out_yes', s: 120, o: '' });
-  const opts = S.leads.slice().sort((a,b) => (a.n || '').localeCompare(b.n || '')).map(l => `<option value="${esc(l.n || pretty(l.p))} · ${pretty(l.p)}"></option>`).join('');
+  Object.assign(AC, { kind: 'out_yes', s: 120, o: '', p: '' });
+  const opts = S.leads.slice().sort((a,b) => nameOf(a).localeCompare(nameOf(b))).map(l => `<option value="${esc(nameOf(l) || pretty(l.p))} · ${pretty(l.p)}"></option>`).join('');
   const now = new Date(); const local = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   openSheet(`<h2>Log a call</h2><p class="sub">For calls made outside CallTrack, or calls they made to you.</p>
     <label class="field">Lead or number<input id="lgWho" list="lgList" placeholder="Start typing a name or number" value="${esc(prefill || '')}" autocomplete="off"><datalist id="lgList">${opts}</datalist></label>
@@ -384,6 +499,7 @@ function menuSheet(){
       <button class="btn ghost" data-act="forget">Disconnect this iPhone</button>
     </div>
     <p class="msg">${esc(S.syncMsg)}</p>
+    ${S.edits.some(e => !e.done) ? `<div class="waitld">${S.edits.filter(e => !e.done).length} lead changes not in LDesk yet${S.edits.some(e => !e.sent) ? `, ${S.edits.filter(e => !e.sent).length} still on this iPhone only` : ''}. Ask Claude to "update LDesk with my CallTrack changes".${S.edErr ? '<br>Last send failed: ' + esc(S.edErr) : ''}</div>` : ''}
     <p class="tip" style="text-align:center">CallTrack for iPhone ${VERSION} · metadata only, no recordings</p>`);
 }
 
@@ -392,34 +508,71 @@ const BLANK = v => !v || /^(na|n\/a|-|—|not mapped)$/i.test(String(v).trim());
 /* The course they asked about: the sheet tab they came from, else LDesk's Department/Course, else an imported "course" column. */
 function courseOf(l){
   const d = Object.assign({}, l.det || {}, S.det[l.p] || {});
-  for (const v of [l.course, d.Course, d.Department, d['Course enquired'], d['Course interested'], d.Program, d.Programme]) if (!BLANK(v)) return String(v).trim();
+  for (const v of [ed(l.p).fields.course, l.course, d.Course, d.Department, d['Course enquired'], d['Course interested'], d.Program, d.Programme]) if (!BLANK(v)) return String(v).trim();
   return '';
 }
 const DET_ORDER = ['Email','Location','Qualification','State','Profile','Enquired course','Planning to join','Best time to call','Course','Department','Assigned branch','Enquired branch','Campaign branch','Team','Campaign'];
 function leadSheet(p){
   const l = S.leads.find(x => x.p === p); if (!l) return;
+  const x = ed(p), f = x.fields;
   const d = Object.assign({}, l.det || {}, S.det[p] || {});
-  if (l.city && !d.Location) d.Location = l.city;
-  const keys = DET_ORDER.filter(k => d[k] != null && String(d[k]).trim() !== '').concat(Object.keys(d).filter(k => !DET_ORDER.includes(k) && String(d[k] ?? '').trim() !== '').sort());
-  const LABEL = { 'Enquired course': 'Wants to start' };
+  if (f.email) d.Email = f.email;
+  if (f.qualification) d.Qualification = f.qualification;
+  if (cityOf(l)) d.Location = f.city || d.Location || cityOf(l);
   if (BLANK(d.Course)) delete d.Course;
+  const keys = DET_ORDER.filter(k => !BLANK(d[k])).concat(Object.keys(d).filter(k => !DET_ORDER.includes(k) && !BLANK(d[k])).sort());
+  const LABEL = { 'Enquired course': 'Wants to start' };
   const val = (k, v) => k === 'Email' ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : esc(v);
-  const calls = S.log.filter(x => x.p === p).sort((a, b) => b.t - a.t).slice(0, 6);
-  openSheet(`<h2>${esc(l.n || pretty(p))}</h2>
+  const calls = S.log.filter(c => c.p === p).sort((a, b) => b.t - a.t).slice(0, 6);
+  const st = stageOf(p);
+  openSheet(`<h2>${esc(nameOf(l) || pretty(p))}</h2>
     <p class="sub">${pretty(p)}${l.src ? ' · ' + esc(l.src) : ''}${l.at ? ' · came in ' + day(l.at) : ''}</p>
-    <div style="background:var(--soft,#F3F5F9);border-radius:12px;padding:12px 14px;margin:0 0 14px"><div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Course enquired</div>
+    <button class="stagebox" data-act="editStage" data-p="${p}"><span><b><i style="background:${stCol(st)}"></i>${esc(stName(st))}</b><small>${x.fu ? 'Follow up ' + day(x.fu) + ', ' + time(x.fu) : 'No follow-up date'}</small></span><span>Change</span></button>
+    ${x.wait ? `<div class="waitld">${x.wait} change${x.wait === 1 ? '' : 's'} not in LDesk yet.</div>` : ''}
+    <div style="background:var(--soft);border-radius:12px;padding:12px 14px;margin:0 0 14px"><div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Course enquired</div>
       <div style="font-size:20px;font-weight:500;margin-top:2px">${esc(courseOf(l)) || '<span style="color:var(--muted);font-size:15px">Not given</span>'}</div></div>
-    ${keys.length ? `<dl class="kv">${keys.map(k => `<dt>${esc(LABEL[k] || k)}</dt><dd>${val(k, d[k])}</dd>`).join('')}</dl>`
+    <div class="actions" style="grid-template-columns:1fr 1fr;margin:0 0 16px"><button class="btn" data-call="${p}">Call</button>
+      <a class="btn ghost" href="https://wa.me/${p}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>
+      <button class="btn ghost" data-act="editLead" data-p="${p}">Edit details</button>
+      <button class="btn ghost" data-act="waSent" data-p="${p}">WhatsApp sent</button></div>
+    ${x.notes.length ? `<h3 class="q" style="margin:0 0 6px">Notes</h3>${x.notes.slice(-6).reverse().map(n => `<p class="hist"><span style="color:var(--ink);white-space:pre-wrap">${esc(n.note)}</span><br>${day(n.t)} ${time(n.t)}</p>`).join('')}` : ''}
+    ${calls.length ? `<h3 class="q" style="margin:14px 0 6px">Your calls</h3>
+      ${calls.map(c => `<p class="hist">${day(c.t)} ${time(c.t)} · ${c.d === 'missed' ? 'Missed' : c.s ? (c.d === 'incoming' ? 'In' : 'Out') + ' ' + fmtDur(c.s) : c.o === 'whatsapp' ? 'WhatsApp' : 'No answer'}${c.s && c.o && OUT[c.o] ? ' · ' + OUT[c.o][0] : ''}</p>`).join('')}` : ''}
+    ${keys.length ? `<h3 class="q" style="margin:14px 0 6px">Details</h3><dl class="kv">${keys.map(k => `<dt>${esc(LABEL[k] || k)}</dt><dd>${val(k, d[k])}</dd>`).join('')}</dl>`
       : `<p class="sub">No extra details for this lead yet. They appear after the next sync once the lead is in LDesk or the leads sheet.</p>`}
-    ${calls.length ? `<h3 style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px">Your calls</h3>
-      ${calls.map(c => `<p class="hist">${day(c.t)} ${time(c.t)} · ${c.d === 'missed' ? 'Missed' : c.s ? (c.d === 'incoming' ? 'In' : 'Out') + ' ' + fmtDur(c.s) : 'No answer'}${c.o && OUT[c.o] ? ' · ' + OUT[c.o][0] : ''}</p>`).join('')}` : ''}
-    <div class="actions"><button class="btn" data-call="${p}">Call</button>
-      <a class="btn ghost" href="https://wa.me/${p}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">WhatsApp</a></div>
-    <div class="actions" style="margin-top:8px"><button class="btn ghost" data-act="waSent" data-p="${p}">Mark WhatsApp sent</button></div>`);
+    <a class="more" style="text-align:center" href="https://lead.logic2byte.com/leads?q=${encodeURIComponent(p)}" target="_blank" rel="noopener">Find in LDesk</a>`);
+  $('#sheet').scrollTop = 0;
+}
+function stageSheet(p, all){
+  const l = S.leads.find(x => x.p === p); if (!l) return;
+  AC.p = p; AC.stage = AC.stage || stageOf(p);
+  const list = all || STAGES.findIndex(x => x[0] === AC.stage) >= MAIN_STAGES ? STAGES : STAGES.slice(0, MAIN_STAGES);
+  const fu = AC.fuKeep ?? (ed(p).fu ? toLocal(ed(p).fu) : ''), note = AC.noteKeep || '';
+  openSheet(`<h2>Change stage</h2><p class="sub">${esc(nameOf(l) || pretty(p))} is now ${esc(stName(stageOf(p)))}.</p>
+    <div class="stages">${list.map(x => `<button class="opt ${x[0] === AC.stage ? 'on' : ''}" data-stage="${esc(x[0])}"><i style="background:${x[1]}"></i>${esc(stName(x[0]))}</button>`).join('')}</div>
+    ${list.length < STAGES.length ? `<button class="more" data-act="allStages">More stages</button>` : ''}
+    <label class="field" style="margin:16px 0 0">Next follow-up<input id="edFu" type="datetime-local" value="${fu}"></label>
+    <div class="quick"><button data-fu="1">Tomorrow 10 am</button><button data-fu="2">In 2 days</button><button data-fu="7">Next week</button></div>
+    <label class="field" style="margin-top:14px">Note<textarea id="edNote" placeholder="What happened on the call?">${esc(note)}</textarea></label><p class="msg" id="edMsg" style="margin:0"></p>
+    <div class="actions" style="margin-top:8px"><button class="btn" data-act="saveStage">Save</button><button class="btn ghost" data-act="backLead" data-p="${p}">Cancel</button></div>`);
+}
+function editSheet(p){
+  const l = S.leads.find(x => x.p === p); if (!l) return;
+  const d = Object.assign({}, l.det || {}, S.det[p] || {}), f = ed(p).fields;
+  const inp = (k, label, v, extra) => `<label class="field">${label}<input data-f="${k}" value="${esc(BLANK(v) ? '' : v)}" autocomplete="off" ${extra || ''}></label>`;
+  openSheet(`<h2>Edit details</h2><p class="sub">${pretty(p)}. The phone number can't be changed here.</p>
+    ${inp('name', 'Name', nameOf(l))}
+    ${inp('course', 'Course enquired', courseOf(l), 'list="courseList"')}
+    <datalist id="courseList">${[...new Set(S.leads.map(courseOf).filter(Boolean))].sort().map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+    ${inp('city', 'Location', f.city || d.Location || l.city)}
+    ${inp('email', 'Email', f.email || d.Email, 'type="email" inputmode="email" autocapitalize="off"')}
+    ${inp('qualification', 'Qualification', f.qualification || d.Qualification)}
+    <div class="actions"><button class="btn" data-act="saveLead" data-p="${p}">Save</button><button class="btn ghost" data-act="backLead" data-p="${p}">Cancel</button></div><p class="msg" id="edMsg"></p>`);
+  document.querySelectorAll('[data-f]').forEach(i => i.dataset.was = i.value);
 }
 function startCall(p){
   const l = S.leads.find(x => x.p === p);
-  S.pend = { p, n: l?.n || '', tapAt: Date.now(), hiddenAt: null, backAt: null };
+  S.pend = { p, n: l ? nameOf(l) : '', tapAt: Date.now(), hiddenAt: null, backAt: null };
   save(); render();
   if (!window.CT_TEST) location.href = 'tel:+' + p;
 }
@@ -490,6 +643,7 @@ document.addEventListener('click', async e => {
     AC.ans = t.dataset.ans;
     document.querySelectorAll('[data-ans]').forEach(b => b.classList.toggle('on', b === t));
     $('#acMore').classList.toggle('hide', AC.ans !== 'yes');
+    $('#acStageBox').classList.toggle('hide', AC.ans === 'none'); suggestStage();
     $('#acSave').disabled = false; return;
   }
   if (t.dataset.kind) {
@@ -500,10 +654,29 @@ document.addEventListener('click', async e => {
   if (t.dataset.out) {
     AC.o = AC.o === t.dataset.out ? '' : t.dataset.out;
     document.querySelectorAll('[data-out]').forEach(b => { const on = b.dataset.out === AC.o; b.classList.toggle('on', on); b.classList.toggle(b.dataset.c, on); });
-    return;
+    suggestStage(); return;
   }
   if (t.dataset.dur) { const inp = $('#acDur'); const v = Math.max(0, (parseMmss(inp.value) ?? 0) + Number(t.dataset.dur)); inp.value = mmss(v); return; }
+  if (t.dataset.stage) { AC.stage = t.dataset.stage; document.querySelectorAll('[data-stage]').forEach(b => b.classList.toggle('on', b === t)); if (NO_DATE.includes(AC.stage)) $('#edFu').value = ''; return; }
+  if (t.dataset.fu) { $('#edFu').value = toLocal(at10(Number(t.dataset.fu))); return; }
   const a = t.dataset.act; if (!a) return;
+  if (a === 'editStage') { AC.stage = ''; AC.fuKeep = null; AC.noteKeep = ''; stageSheet(t.dataset.p); $('#sheet').scrollTop = 0; }
+  if (a === 'allStages') { AC.fuKeep = $('#edFu').value; AC.noteKeep = $('#edNote').value; stageSheet(AC.p, true); }
+  if (a === 'backLead') leadSheet(t.dataset.p);
+  if (a === 'saveStage') {
+    const x = readEdit(AC.p, AC.stage), v = $('#edFu').value, msg = $('#edMsg');
+    if (!x) { msg.className = 'msg err'; msg.textContent = 'Nothing has changed yet.'; return; }
+    if (x.stage && !v && !NO_DATE.includes(x.stage)) { msg.className = 'msg err'; msg.textContent = 'Pick a follow-up date. LDesk needs one for this stage.'; return; }
+    addEdit(AC.p, x); leadSheet(AC.p);
+  }
+  if (a === 'editLead') { editSheet(t.dataset.p); $('#sheet').scrollTop = 0; }
+  if (a === 'saveLead') {
+    const fields = {}; document.querySelectorAll('[data-f]').forEach(i => { const v = i.value.trim(); if (v && v !== i.dataset.was.trim()) fields[i.dataset.f] = v; });
+    const msg = $('#edMsg');
+    if (fields.email && !/^\S+@\S+\.\S+$/.test(fields.email)) { msg.className = 'msg err'; msg.textContent = 'Check the email address.'; return; }
+    if (!Object.keys(fields).length) { msg.className = 'msg err'; msg.textContent = 'Nothing has changed yet.'; return; }
+    addEdit(t.dataset.p, { fields }); leadSheet(t.dataset.p);
+  }
   if (a === 'connect') {
     const msg = $('#setupMsg');
     try {
@@ -522,7 +695,9 @@ document.addEventListener('click', async e => {
       const s = AC.ans === 'yes' ? Math.max(S.hello?.short_call_sec ?? 10, parseMmss($('#acDur').value) ?? AC.s) : 0;
       addLog({ p: p.p, d: 'outgoing', t: p.tapAt, s, o: AC.ans === 'yes' ? AC.o : '', c: camp });
     }
+    const e2 = AC.ans === 'none' ? null : readEdit(p.p, $('#acStage')?.value);
     S.pend = null; save(); closeSheet(); render();
+    if (e2) addEdit(p.p, e2);
   }
   if (a === 'log') logSheet();
   if (a === 'waSent') { addLog({ p: t.dataset.p, d: 'outgoing', t: Date.now(), s: 0, o: 'whatsapp', c: S.camp || '' }); closeSheet(); }
@@ -558,6 +733,7 @@ document.addEventListener('click', async e => {
   }
 });
 document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; S.limit = 40; const pos = e.target.selectionStart; render(); const q = $('#q'); q.focus(); q.setSelectionRange(pos, pos); } });
+document.addEventListener('change', e => { if (e.target.id === 'stageF') { S.stageF = e.target.value; S.limit = 40; render(); } if (e.target.id === 'acStage') AC.touched = true; });
 $('#csvFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const r = await importFile(f); closeSheet(); render(); openSheet(`<h2>Imported</h2><p class="sub">${r.added} new lead${r.added === 1 ? '' : 's'} added${r.updated ? `, ${r.updated} already in your list` : ''}.</p><div class="actions"><button class="btn" data-act="close">Done</button></div>`); }
@@ -579,7 +755,7 @@ if (S.cfg) {
   if (S.pend && S.pend.hiddenAt) { S.pend.backAt = S.pend.backAt || Date.now(); afterCallSheet(); }
   sync();
 }
-setInterval(() => { if (S.cfg && !document.hidden && S.log.some(x => !x.synced)) sync(); }, 60000);
+setInterval(() => { if (S.cfg && !document.hidden && (S.log.some(x => !x.synced) || S.edits.some(x => !x.sent))) sync(); }, 60000);
 }
 </script>
 </body>
