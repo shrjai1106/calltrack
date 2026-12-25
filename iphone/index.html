@@ -133,7 +133,7 @@ main{padding:12px 14px calc(env(safe-area-inset-bottom) + 96px)}
 
 <script>
 {
-const VERSION = 'ios-web-1.5';
+const VERSION = 'ios-web-1.6';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -255,6 +255,29 @@ async function syncEdits(){
   if (edAgain) { edAgain = false; syncEdits(); }
 }
 
+/* ---------- lead inbox ----------
+   Leads added from the office wait on the server only until this iPhone has saved them, then they are deleted there. */
+let inBusy = false;
+async function pullInbox(){
+  if (!S.cfg || inBusy) return; inBusy = true;
+  try {
+    const call = got => rpc('device_inbox', { p_staff_code: S.cfg.c, p_device_key: S.cfg.d, p_got: got });
+    const rows = await call([]);
+    if (Array.isArray(rows) && rows.length) {
+      const r = mergeLeads(rows.map(x => { const det = {}; if (x.email) det.Email = x.email; if (x.wants) det['Enquired course'] = x.wants;
+        return { p: normPhone(x.phone), n: x.name || '', city: x.city || '', src: x.source || '', course: x.course || '', at: x.at || Date.now(), det }; }));
+      rows.forEach(x => { const p = normPhone(x.phone); if (x.stage && !S.crm[p]) S.crm[p] = x.stage; });
+      EX = null; save();
+      const kept = new Set((LS.get('ct_leads', []) || []).map(l => l.p));       // only confirm what is really stored on this phone
+      const got = rows.filter(x => kept.has(normPhone(x.phone)) || normPhone(x.phone).length < 8).map(x => x.id);
+      if (got.length) await call(got);
+      if (r.added) { S.newMsg = `${r.added} new lead${r.added === 1 ? '' : 's'} added`; S.edAt = 0; S.detAt = 0; }
+      if (document.activeElement?.id !== 'q') render();
+    }
+  } catch {}
+  inBusy = false;
+}
+
 /* ---------- server ---------- */
 function decodeCode(code){
   const m = String(code || '').trim().match(/CT1:([A-Za-z0-9_-]+)/);
@@ -300,6 +323,7 @@ async function sync(){
   syncing = true; S.edErr = '';
   try {
     if (!S.hello?.salt) await hello();
+    await pullInbox();
     for (const x of S.log) if (!x.h) x.h = await sha32(`${S.hello.salt}:${x.p}`);
     const todo = S.log.filter(x => !x.synced);
     if (todo.length) {
@@ -349,6 +373,7 @@ function render(){
     <div class="bar"><i style="width:${Math.min(100, Math.round((t.calls || 0) * 100 / target))}%"></i></div>
   </header>
   <main>
+    ${S.newMsg ? `<div class="pending"><span><b>${esc(S.newMsg)}</b></span><button class="btn dark" style="min-height:38px;padding:8px 14px" data-act="okNew">OK</button></div>` : ''}
     ${pend ? `<div class="pending"><span>Calling <b>${esc(pend.n || pretty(pend.p))}</b>…</span><span><button class="btn dark" style="min-height:38px;padding:8px 14px" data-act="afterCall">Log it</button></span></div>` : ''}
     ${S.leads.length ? `
       <div class="search"><input type="search" id="q" placeholder="Search name, number or course" value="${esc(S.q)}" autocomplete="off"></div>
@@ -705,6 +730,7 @@ document.addEventListener('click', async e => {
     S.pend = null; save(); closeSheet(); render();
     if (e2) addEdit(p.p, e2);
   }
+  if (a === 'okNew') { S.newMsg = ''; render(); }
   if (a === 'log') logSheet();
   if (a === 'waSent') { addLog({ p: t.dataset.p, d: 'outgoing', t: Date.now(), s: 0, o: 'whatsapp', c: S.camp || '' }); closeSheet(); }
   if (a === 'saveLog') {
